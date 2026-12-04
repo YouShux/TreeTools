@@ -1,0 +1,51 @@
+using Dalamud.Plugin;
+using OmenTools;
+using OmenTools.Dalamud;
+using OmenTools.OmenService;
+
+namespace TreeTools.Automation.Combat;
+
+internal static class CombatPluginDependencies
+{
+    internal const string AE_ASSIST_PLUGIN = "AEAssistV3";
+    internal const string PROME_ROTATION_PLUGIN = "PromeRotation";
+    internal const string RSR_PLUGIN = "RotationSolver";
+
+    private static CombatRotationProvider? GetRotationProvider(string internalName) => internalName switch
+    {
+        AE_ASSIST_PLUGIN => CombatRotationProvider.AEAssist,
+        PROME_ROTATION_PLUGIN => CombatRotationProvider.PromeRotation,
+        RSR_PLUGIN => CombatRotationProvider.RotationSolverReborn,
+        _ => null
+    };
+
+    internal static CombatRotationProvider? GetLoadedRotation(IEnumerable<IExposedPlugin> plugins, out bool conflict)
+    {
+        conflict = false;
+        CombatRotationProvider? loaded = null;
+        foreach (var plugin in plugins)
+        {
+            if (!plugin.IsLoaded || GetRotationProvider(plugin.InternalName) is not { } provider)
+                continue;
+            if (loaded is { } previous && previous != provider)
+            {
+                conflict = true;
+                return null;
+            }
+            loaded = provider;
+        }
+        return loaded;
+    }
+
+    internal static bool IsOriginalBossModEnabled(IEnumerable<IExposedPlugin> plugins) =>
+        plugins.Any(static plugin => plugin.IsLoaded &&
+            string.Equals(plugin.InternalName, BossModIPC.INTERNAL_NAME, StringComparison.OrdinalIgnoreCase));
+
+    internal static bool IsBossModRebornEnabled()
+    {
+        var plugins = DService.Instance().PI.InstalledPlugins;
+        return !IsOriginalBossModEnabled(plugins) &&
+               plugins.Any(static plugin => plugin.IsLoaded &&
+                   string.Equals(plugin.InternalName, BossModIPC.REBORN_INTERNAL_NAME, StringComparison.OrdinalIgnoreCase));
+    }
+}
