@@ -1,33 +1,33 @@
 # TreeTools
 
-TreeTools 负责任务、生命周期、主线程调度和通用计算，让插件与模块遵循同一套接入和退出规则。
+Omni Toolbox 的通用运行时、基础设施与共享界面组件库。
 
-| 项目 | 当前值 |
+本仓库统一封装插件宿主生命周期、分帧任务调度、原生互操作与特征码扫描、文件读写、数据检索及共享 UI 组件，供 Omni Toolbox 本体、公共库、内置模块、本地模块及在线模块复用。
+
+## 基本信息
+
+| 项目 | 说明 |
 | --- | --- |
 | 版本 | `1.0.0` |
-| 目标 | .NET 10 Windows、Dalamud API 15 |
-| 源码依赖 | OmenTools、FFXIVClientStructs.Expansion |
-| Omni 中用途 | Common、本体模块、本地模块、在线模块 |
+| 目标框架 | `.NET 10 Windows`、`Dalamud API 15` |
+| 上游依赖 | `OmenTools`、`FFXIVClientStructs.Expansion`、`TinyPinyin` |
+| 适用范围 | Omni 宿主运行时、模块开发、通用工具与共享 UI |
 
-## 能力地图
+## 模块与能力
 
-| 命名空间 | 解决的问题 |
+| 命名空间 / 目录 | 职责说明 |
 | --- | --- |
-| `TreeTools.Threading` | 有界任务队列、取消、超时、重试和跨帧调度 |
-| `TreeTools.Lifecycle` | 单次启用作用域、Hook、Addon 事件和逆序释放 |
-| `TreeTools.IO` | 防止半写入配置的原子文件操作 |
-| `TreeTools.Serialization` | 当前加载上下文的共享 JSON 元数据引用检查与最终释放 |
-| `TreeTools.Reflection` | 所有代理使用者停止后释放本加载上下文的动态代理缓存引用 |
-| `TreeTools.Data` | 查表任务停止后释放共享 Lumina 缓存中的本加载上下文行类型元数据 |
-| `TreeTools.Text` | 简繁转换与拼音搜索文本 |
+| `TreeTools` | 宿主运行时 `Runtime`、上游服务调度、SafetyHook 链式互操作适配、原生特征码扫描器、水晶记录与掉落/IPC 辅助 |
+| `TreeTools.Threading` | 有界任务队列 `TaskHelper`、取消与超时重试、按帧预算分片执行的 `FrameworkWorkScheduler` |
+| `TreeTools.Lifecycle` | 模块启用作用域 `FeatureLifetime`、Hook 注册、Addon 事件托管与逆序释放 |
+| `TreeTools.Automation.Combat` | 战斗循环与外部战斗插件协作控制器 |
+| `TreeTools.Data` | 国服服务器表、特殊商店解锁索引与共享 Lumina 元数据清理 |
+| `TreeTools.IO` | 避免半写入损坏配置的原子文件操作 `AtomicFile` |
+| `TreeTools.Text` | 简繁转换与拼音搜索匹配 |
+| `TreeTools.Serialization` / `Reflection` | 可卸载程序集上下文的共享 JSON 与动态代理元数据清理 |
+| `SharedUI`（`OmniUI.projitems`） | 通过共享工程项复用的 ImGui 控件、主题、窗口框架、集合工具及可选 `LiquidGlass` 渲染组件 |
 
-`FrameworkWorkScheduler.RunAsync` 按原顺序执行工作项，约 1 毫秒后将剩余工作让到后续帧；`RunPipelineAsync` 让多个阶段共享每帧预算。需要统计处理耗时时，使用带 `Action<TimeSpan>` 的四参数重载，在每批结束后接收批内处理时间，包含循环和取消检查，失败或取消也报告已执行批次。统计回调在框架线程同步执行，应保持轻量。
-
-## 数据维护工具
-
-在 Omni 工作区执行 `dotnet build lib/TreeTools/TreeTools.csproj -p:TreeToolsGameDataTool=true -c Debug --artifacts-path <仓库外目录>`，随后通过 `dotnet <仓库外目录>/bin/TreeTools/debug/TreeTools.dll <命令及参数>` 调用 `generate`、`verify` 或 `export`。工具模式依赖 Omni Common 源码。
-
-## 接入宿主
+## 宿主接入
 
 ```csharp
 using Dalamud.Plugin;
@@ -35,7 +35,7 @@ using TreeTools;
 
 public sealed class Plugin : IAsyncDalamudPlugin
 {
-    private Runtime? runtime;
+    private readonly Runtime runtime;
 
     public string Name => "MyPlugin";
 
@@ -44,25 +44,21 @@ public sealed class Plugin : IAsyncDalamudPlugin
         runtime = Runtime.Prepare(pluginInterface);
     }
 
-    public Task LoadAsync(CancellationToken cancellationToken)
-    {
-        return runtime!.StartServicesAsync([], cancellationToken);
-    }
+    public Task LoadAsync(CancellationToken cancellationToken) =>
+        runtime.StartServicesAsync([], cancellationToken);
 
     public async ValueTask DisposeAsync()
     {
-        if (runtime is null)
-            return;
-
         await runtime.StopTaskHelpersAsync();
         await runtime.DisposeAsync();
     }
 }
 ```
 
-退出时先停止业务入口，再等待全部 TreeTools 任务结束；UI、服务和其他依赖应在之后释放。
+- `Runtime.Prepare` 在后台基于模块副本启动 `FFXIVClientStructs.Expansion` 原生地址扫描，并在 `StartServicesAsync` 中按依赖顺序初始化服务。
+- 卸载阶段先停止业务入口与任务队列，再调用 `DisposeAsync` 逆序释放服务、Hook 与原生地址状态。
 
-## 托管模块任务
+## 模块任务托管
 
 ```csharp
 using TreeTools.Lifecycle;
@@ -80,17 +76,24 @@ protected override void OnStart(FeatureLifetime activation)
 }
 ```
 
-`Dispose()` 发起取消，`Completion` 和 `DisposeAsync()` 表示实际结束。`activation.Add(tasks)` 会把这段等待纳入模块停用流程。
+将 `TaskHelper` 纳入 `FeatureLifetime` 后，模块停用会自动触发取消并等待队列收尾。
+
+## 游戏数据维护工具
+
+本工程提供独立构建模式用于维护 Omni 游戏数据资源（依赖 `OmniToolbox.Common` 源码）：
+
+```powershell
+dotnet build lib/TreeTools/TreeTools.csproj -p:TreeToolsGameDataTool=true -c Debug --artifacts-path <仓库外目录>
+dotnet <仓库外目录>/bin/TreeTools/debug/TreeTools.dll <generate|verify|export> [参数]
+```
 
 ## 依赖边界
 
-TreeTools 保留可复用的运行时、资源生命周期和共享控件。插件专用的设备凭据、验证协议、会话客户端和授权决策由插件自身维护，不放入本库。
-
-| 使用场景 | 需要做什么 |
+| 接入场景 | 要求 |
 | --- | --- |
-| 直接在 Omni 中运行 | Omni 已携带 TreeTools、OmenTools 和 FFCS，无需单独安装 |
-| 在线 `.cs` 模块 | 由 Omni 提供编译引用，不需要写 csproj 或打包 DLL |
-| 在线 `.dll` 模块 | 使用与当前 Omni 一致的依赖编译，不把 TreeTools、OmenTools 等共享库打进模块 |
-| 独立插件使用 `Runtime` | 当前版必须同时提供 OmenTools 和 FFCS；它不是零依赖运行库 |
+| Omni 内置与本地模块 | 宿主已内置 `TreeTools`、`OmenTools` 与 `FFXIVClientStructs.Expansion`，无需单独携带 |
+| 在线 `.cs` 模块 | 宿主自动提供编译引用，直接导入所需命名空间即可 |
+| 在线 `.dll` 模块 | 使用与当前宿主一致的依赖版本编译，不将共享库打入模块产物 |
+| 独立插件项目 | 需同时引用兼容版本的 `OmenTools` 与 `FFXIVClientStructs.Expansion` |
 
-OmenTools 与 FFXIVClientStructs.Expansion 保持上游固定提交，不在子模块内维护 Omni 专用修改。需要补充 Omen 服务顺序、任务退出、网络、互操作或游戏数据行为时，在 TreeTools 内通过包装、扩展或适配控制器实现；原生 UI 相关适配放入 TreeToolKit。确需修改上游时，先提交正式上游 PR 并固定合并提交。
+本仓库只承载可复用的运行时与适配层逻辑；插件专用的凭据、验证协议与授权策略由宿主自身维护。上游 `OmenTools` 与 `FFXIVClientStructs.Expansion` 保持固定提交，不在子模块内维护私有补丁；原生 UI 相关适配统一归属 [TreeToolKit](https://github.com/YouShux/TreeToolKit)。
