@@ -1,0 +1,11 @@
+<Project>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)OmniUIHost.cs;$(MSBuildThisFileDirectory)Collections\*.cs;$(MSBuildThisFileDirectory)Config\*.cs;$(MSBuildThisFileDirectory)Controls\*.cs;$(MSBuildThisFileDirectory)Theme\*.cs;$(MSBuildThisFileDirectory)Widgets\*.cs;$(MSBuildThisFileDirectory)Windows\*.cs"
+             Link="SharedUI\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(OmniUIIncludeLiquidGlass)' == 'true'">
+    <Compile Include="$(MSBuildThisFileDirectory)LiquidGlass\*.cs"
+             Link="SharedUI\LiquidGlass\%(Filename)%(Extension)" />
+    <Reference Include="TerraFX.Interop.Windows" Private="false" />
+  </ItemGroup>
+</Project>
