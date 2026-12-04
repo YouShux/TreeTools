@@ -5,7 +5,6 @@ using System.Runtime.Loader;
 using Dalamud.Hooking;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
-using FFXIVClientStructs.Expansion;
 using OmenTools;
 using OmenTools.Extensions;
 using OmenTools.Info.Lumina;
@@ -58,7 +57,7 @@ public sealed partial class Runtime : IAsyncDisposable
             () =>
             {
                 if (expansionPrepared)
-                    ExpansionInterop.Uninit();
+                    UninitializeExpansion();
             }
         ], static action => action()));
         expansionStartup = scanner.IsCopy && moduleCopyPointer != 0 ? Task.Run(() =>
@@ -165,9 +164,6 @@ public sealed partial class Runtime : IAsyncDisposable
         if (errors.Count > 0)
             throw new AggregateException("Runtime cleanup failed.", errors);
     }
-
-    private void InitializeExpansion(nint moduleCopyPointer) =>
-        ExpansionInterop.Init(moduleCopyPointer, out _);
 
     private void PrepareServices
     (
