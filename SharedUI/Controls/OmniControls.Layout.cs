@@ -17,9 +17,28 @@ public static partial class OmniControls
         Vector2 maximumSize
     )
     {
-        // ImGui 会向下取整窗口尺寸，向上取整内容尺寸以容纳缩放后的非整数内边距。
-        maximumSize.X = MathF.Floor(maximumSize.X);
-        maximumSize.Y = MathF.Floor(maximumSize.Y);
+        // ImGui 会向下取整窗口尺寸，向上取整内容尺寸以容纳缩放后的非整数内边距；
+        // 上下界须同为整数且满足 minimumSize <= maximumSize，避免非整数固定宽度触发 ImClamp 逐帧 1px 振荡。
+        if (maximumSize.X >= 0f)
+        {
+            maximumSize.X = MathF.Floor(maximumSize.X);
+            minimumSize.X = MathF.Min(MathF.Ceiling(minimumSize.X), maximumSize.X);
+        }
+        else if (minimumSize.X > 0f)
+        {
+            minimumSize.X = MathF.Ceiling(minimumSize.X);
+        }
+
+        if (maximumSize.Y >= 0f)
+        {
+            maximumSize.Y = MathF.Floor(maximumSize.Y);
+            minimumSize.Y = MathF.Min(MathF.Ceiling(minimumSize.Y), maximumSize.Y);
+        }
+        else if (minimumSize.Y > 0f)
+        {
+            minimumSize.Y = MathF.Ceiling(minimumSize.Y);
+        }
+
         ImGui.SetNextWindowSizeConstraints(minimumSize, maximumSize,
             static data => data->DesiredSize = new Vector2(
                 MathF.Ceiling(data->DesiredSize.X), MathF.Ceiling(data->DesiredSize.Y)));

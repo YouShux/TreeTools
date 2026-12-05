@@ -185,10 +185,24 @@ public static class OmniTheme
             W = 1f
         };
 
+    public static Vector4 ControlSurface => UsesDarkPalette && !IsGlass
+        ? Vector4.Lerp(Tokens.Surface, Tokens.Accent, 0.50f) with
+        {
+            W = 1f
+        }
+        : Tokens.Surface;
+
+    public static Vector4 HeaderBackground => UsesDarkPalette && !IsGlass
+        ? Vector4.Lerp(Tokens.Surface, Tokens.Accent, 0.55f) with
+        {
+            W = 1f
+        }
+        : Tokens.Primary;
+
     public static Vector4 InputBackground => IsGlass
         ? Vector4.Lerp(Tokens.Background, Tokens.Surface, 0.55f)
         : UsesDarkPalette
-            ? Vector4.Lerp(Tokens.Background, Tokens.Surface, 0.45f) with
+            ? Vector4.Lerp(Tokens.Surface, Tokens.Accent, 0.35f) with
             {
                 W = 1f
             }

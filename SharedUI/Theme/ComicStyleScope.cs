@@ -119,7 +119,7 @@ internal struct OmniStyleScope : IDisposable
             tokens.Primary with { W = 1f });
         CachedColors[i++] = Pack(tokens.Border);
         CachedColors[i++] = Pack(usesMaterial ? Vector4.Zero : tokens.Shadow);
-        CachedColors[i++] = Pack(tokens.Surface);
+        CachedColors[i++] = Pack(OmniTheme.ControlSurface);
         CachedColors[i++] = Pack(hoverBg);
         CachedColors[i++] = Pack(activeBg);
         CachedColors[i++] = Pack(OmniTheme.InputBackground);

@@ -229,7 +229,7 @@ public static partial class OmniControls
     )
     {
         var tokens = OmniTheme.Tokens;
-        return DrawOutlinedButton(label, size, active ? tokens.Accent : tokens.Surface, selected: active);
+        return DrawOutlinedButton(label, size, active ? tokens.Accent : OmniTheme.ControlSurface, selected: active);
     }
 
     public static bool SmallButton
@@ -241,7 +241,7 @@ public static partial class OmniControls
     )
     {
         var tokens = OmniTheme.Tokens;
-        return DrawOutlinedButton(label, size, active ? tokens.Accent : tokens.Surface, textColor, active);
+        return DrawOutlinedButton(label, size, active ? tokens.Accent : OmniTheme.ControlSurface, textColor, active);
     }
 
     public static bool IconButton
@@ -305,7 +305,7 @@ public static partial class OmniControls
         if (!clipped)
         {
             textColor = ControlScope.PushColor(ImGuiCol.Text, Vector4.Zero);
-            colors = ControlScope.PushColor(ImGuiCol.Button, active && !useFavoriteStyle ? tokens.Accent : tokens.Surface)
+            colors = ControlScope.PushColor(ImGuiCol.Button, active && !useFavoriteStyle ? tokens.Accent : OmniTheme.ControlSurface)
                 .Push(ImGuiCol.ButtonHovered, OmniTheme.UsesDarkPalette ? OmniTheme.HoverBackground : tokens.Accent with
                 {
                     W = BUTTON_HOVER_ALPHA
@@ -1321,16 +1321,20 @@ public static partial class OmniControls
         {
             var hovered = ImGui.IsMouseHoveringRect(frame.Pos, frame.Pos + frame.Size, true);
             var fill = hovered && ImGui.IsMouseDown(ImGuiMouseButton.Left)
-                ? tokens.Accent with
-                {
-                    W = BUTTON_ACTIVE_ALPHA
-                }
-                : hovered
-                    ? tokens.Accent with
+                ? OmniTheme.UsesDarkPalette
+                    ? OmniTheme.ActiveBackground
+                    : tokens.Accent with
                     {
-                        W = BUTTON_HOVER_ALPHA
+                        W = BUTTON_ACTIVE_ALPHA
                     }
-                    : tokens.Primary;
+                : hovered
+                    ? OmniTheme.UsesDarkPalette
+                        ? OmniTheme.HoverBackground
+                        : tokens.Accent with
+                        {
+                            W = BUTTON_HOVER_ALPHA
+                        }
+                    : OmniTheme.HeaderBackground;
             frame.DrawList.AddRectFilled(
                 frame.Pos,
                 frame.Pos + frame.Size,
