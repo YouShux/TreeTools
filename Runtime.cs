@@ -9,6 +9,7 @@ using OmenTools;
 using OmenTools.Extensions;
 using OmenTools.Info.Lumina;
 using OmenTools.Interop.Game;
+using OmenTools.Interop.Game.Models;
 using OmenTools.OmenService;
 using OmenTools.OmenService.Abstractions;
 using OmenTools.Threading;
@@ -26,8 +27,13 @@ public sealed partial class Runtime : IAsyncDisposable
     private static Runtime?            current;
     private static readonly MethodInfo RegisterServices  = typeof(DService).GetMethod("InitializeServices", MEMBER_FLAGS)
         ?? throw new MissingMethodException(typeof(DService).FullName, "InitializeServices");
+    private static readonly MethodInfo PreloadServices   = typeof(DService).GetMethod("PreloadServiceResources", MEMBER_FLAGS)
+        ?? throw new MissingMethodException(typeof(DService).FullName, "PreloadServiceResources");
     private static readonly MethodInfo ResetServices     = typeof(DService).GetMethod("ResetServiceState", MEMBER_FLAGS)
         ?? throw new MissingMethodException(typeof(DService).FullName, "ResetServiceState");
+    private static readonly Action     ClearCompSigCache = typeof(CompSig).GetMethod("ClearCache", BindingFlags.Static | BindingFlags.NonPublic)
+        ?.CreateDelegate<Action>()
+        ?? throw new MissingMethodException(typeof(CompSig).FullName, "ClearCache");
     private static readonly FieldInfo  UldFileCacheField = typeof(AtkUldPartExtension).GetField("FileExistsCache", BindingFlags.Static | BindingFlags.NonPublic)
         ?? throw new MissingFieldException(typeof(AtkUldPartExtension).FullName, "FileExistsCache");
     private static readonly FieldInfo  UldThemePathField = typeof(AtkUldPartExtension).GetField("ThemeTexturePaths", BindingFlags.Static | BindingFlags.NonPublic)
@@ -121,11 +127,13 @@ public sealed partial class Runtime : IAsyncDisposable
     )
     {
         await expansionStartup.WaitAsync(cancellationToken).ConfigureAwait(false);
-        await Threading.FrameworkWorkScheduler.RunAsync(async () =>
+        var serviceOrder = await Threading.FrameworkWorkScheduler.RunAsync(() =>
         {
             PrepareServices(excludedServices, cancellationToken);
-            await StartServicesAsync(Get<List<OmenServiceBase>>("ServiceOrder"), cancellationToken);
+            return Get<List<OmenServiceBase>>("ServiceOrder");
         }, cancellationToken).ConfigureAwait(false);
+        await Task.Run(() => Invoke(PreloadServices, state, cancellationToken), cancellationToken).ConfigureAwait(false);
+        await StartServicesAsync(serviceOrder, cancellationToken).ConfigureAwait(false);
         Set(nameof(DService.IsInitialized), true);
     }
 
@@ -194,7 +202,8 @@ public sealed partial class Runtime : IAsyncDisposable
             () => CNWorldSheets.Clear(),
             () => LGBAssets.ZoneLineExitRanges.Clear(),
             () => (UldFileCacheField.GetValue(null) as System.Collections.IDictionary)?.Clear(),
-            () => (UldThemePathField.GetValue(null) as System.Collections.IDictionary)?.Clear()
+            () => (UldThemePathField.GetValue(null) as System.Collections.IDictionary)?.Clear(),
+            ClearCompSigCache
         ], static action => action()));
         lifetime.AddAsync(async () =>
         {
