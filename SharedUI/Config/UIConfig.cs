@@ -70,7 +70,7 @@ public sealed class UIConfig
 
     public float GlassBlurStrength = DEFAULT_GLASS_BLUR_STRENGTH;
 
-    public NumberDisplayMode NumberDisplayMode { get; set; } = NumberDisplayMode.Standard;
+    public NumberDisplayMode NumberDisplayMode { get; set; } = NumberDisplayMode.Chinese;
 
     #region 常量
 
