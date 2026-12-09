@@ -386,6 +386,11 @@ public static unsafe class ZoneOpcodeResolver
             reason);
     }
 
+    // 版本更新维护说明（优先查这里，不要回退为硬编码表或大改业务状态机）：
+    // 1. 常规小更新仅轮换 opcode 时本类自动解析，无需改代码；若日志中 DiagnosticSummary 显示某项为 0 / []：
+    //    - switch_dispatch_not_found / jump_table_invalid：先核对 PacketDispatcher::OnReceivePacket 跳表编译形态（TryParseOnReceiveSwitch）。
+    //    - 仅个别下行/上行项为 0：只更新下方对应 SIG_* 特征码（或核对 ResolveEventOpcodes 中的包长 0x20/0x28/0x38/0x30）即可。
+    //    - 若是 FFCS 成员指针（OnReceivePacket / HandleEventPlayPacket / HandleEventYieldPacket / SendEventCompletePacket）暂时失效，等待上游更新。
     #region 特征码常量（均在国服 2026.11.25 / MD5 90ad4619e7d4bf7f7338edc2cb11d381 中验证 .text 唯一命中）
 
     private static readonly CompSig SIG_LOOT_ITEM =

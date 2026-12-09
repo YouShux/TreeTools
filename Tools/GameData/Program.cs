@@ -47,7 +47,8 @@ try
     {
         ("item-catalog", GameDataPackageBuilder.ItemCatalogInputs),
         ("item-sources", GameDataPackageBuilder.WikiInputs),
-        ("dungeon-sources", GameDataPackageBuilder.DungeonInputs)
+        ("dungeon-sources", GameDataPackageBuilder.DungeonInputs),
+        ("quest-turnins", GameDataPackageBuilder.QuestTurnInInputs)
     })
     {
         cancellation.Token.ThrowIfCancellationRequested();
@@ -58,6 +59,7 @@ try
             "item-catalog" => GameDataPackageBuilder.BuildItemCatalog(files, cancellation.Token),
             "item-sources" => GameDataPackageBuilder.BuildWikiItems(files["WikiItemSources.json"], cancellation.Token),
             "dungeon-sources" => GameDataPackageBuilder.BuildDungeonSources(files, cancellation.Token),
+            "quest-turnins" => GameDataPackageBuilder.BuildQuestTurnIns(files, cancellation.Token),
             _ => throw new InvalidDataException("Unsupported runtime package.")
         } : null;
         byte[] bytes;
@@ -68,6 +70,7 @@ try
                 ItemCatalogData data => GameDataPackageCodec.Serialize(data, cancellation.Token),
                 WikiItemData data => GameDataPackageCodec.Serialize(data, cancellation.Token),
                 DungeonSourceData data => GameDataPackageCodec.Serialize(data, cancellation.Token),
+                QuestTurnInData data => GameDataPackageCodec.Serialize(data, cancellation.Token),
                 _ => throw new InvalidDataException("Missing runtime package content.")
             };
             packageIndex.Packages.Add(kind, new()
@@ -91,6 +94,7 @@ try
             "item-catalog" => GameDataPackageCodec.Deserialize<ItemCatalogData>(bytes, cancellation.Token),
             "item-sources" => GameDataPackageCodec.Deserialize<WikiItemData>(bytes, cancellation.Token),
             "dungeon-sources" => GameDataPackageCodec.Deserialize<DungeonSourceData>(bytes, cancellation.Token),
+            "quest-turnins" => GameDataPackageCodec.Deserialize<QuestTurnInData>(bytes, cancellation.Token),
             _ => throw new InvalidDataException("Unsupported runtime package.")
         };
         if (expected is not null && !JsonElement.DeepEquals(

@@ -47,11 +47,11 @@ public sealed class LootRollObserver : IDisposable
         var op = (ushort)opcode;
         int required;
         if (op == opcodes.LootItem)
-            required = 30;
+            required = LOOT_ITEM_EXTENDED_LENGTH;
         else if (op == opcodes.LootRollResult)
             required = 10;
         else if (op == opcodes.LootMessage)
-            required = 16;
+            required = 24;
         else if (op == opcodes.LootSlotAwarded)
             required = 12;
         else if (opcodes.IsActorControl(op))
