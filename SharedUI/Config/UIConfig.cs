@@ -23,6 +23,8 @@ public sealed class UIConfig
 
     public string LastReadChangelogSignature { get; set; } = string.Empty;
 
+    public bool GuideCompleted { get; set; }
+
     public bool ShowLauncherIcon { get; set; } = true;
 
     public bool ShowOTPrefix = true;
