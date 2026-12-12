@@ -2943,27 +2943,31 @@ public static partial class OmniControls
     )
     {
         var max = pos + size;
-        var bandHeight = height / BORDER_HIGHLIGHT_BANDS;
         var clipMin = drawList.GetClipRectMin();
         var clipMax = drawList.GetClipRectMax();
         var effectiveAlpha = styleAlpha < 0f ? ImGui.GetStyle().Alpha : styleAlpha;
+        // 相邻色带复用同一边界值，避免浮点误差在裁剪矩形截断后漏出 1px 暗线
+        var y0 = pos.Y;
         for (var i = 0; i < BORDER_HIGHLIGHT_BANDS; i++)
         {
-            var y0 = pos.Y + i * bandHeight;
-            var y1 = i == BORDER_HIGHLIGHT_BANDS - 1 ? pos.Y + height : y0 + bandHeight;
-            if (y1 < clipMin.Y || y0 > clipMax.Y)
-                continue;
+            var y1 = i == BORDER_HIGHLIGHT_BANDS - 1
+                ? pos.Y + height
+                : pos.Y + height * (i + 1) / BORDER_HIGHLIGHT_BANDS;
+            if (y1 > clipMin.Y && y0 < clipMax.Y)
+            {
+                drawList.PushClipRect(new Vector2(pos.X, y0), new Vector2(max.X, y1), true);
+                var bandAlpha = Math.Clamp(alpha * (1f - (i + 0.5f) / BORDER_HIGHLIGHT_BANDS) * effectiveAlpha, 0f, 1f);
+                var bandColor = ((uint)(bandAlpha * 255f + 0.5f) << 24) | 0x00FFFFFFu;
+                drawList.AddRectFilled(
+                    pos,
+                    max,
+                    bandColor,
+                    radius,
+                    ImDrawFlags.RoundCornersAll);
+                drawList.PopClipRect();
+            }
 
-            drawList.PushClipRect(new Vector2(pos.X, y0), new Vector2(max.X, y1), true);
-            var bandAlpha = Math.Clamp(alpha * (1f - (i + 0.5f) / BORDER_HIGHLIGHT_BANDS) * effectiveAlpha, 0f, 1f);
-            var bandColor = ((uint)(bandAlpha * 255f + 0.5f) << 24) | 0x00FFFFFFu;
-            drawList.AddRectFilled(
-                pos,
-                max,
-                bandColor,
-                radius,
-                ImDrawFlags.RoundCornersAll);
-            drawList.PopClipRect();
+            y0 = y1;
         }
     }
 

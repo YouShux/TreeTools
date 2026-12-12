@@ -25,6 +25,8 @@ public sealed class UIConfig
 
     public bool GuideCompleted { get; set; }
 
+    public int GuideCompletedVersion { get; set; }
+
     public bool ShowLauncherIcon { get; set; } = true;
 
     public bool ShowOTPrefix = true;

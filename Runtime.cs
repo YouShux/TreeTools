@@ -18,6 +18,7 @@ using TreeTools.Threading;
 using IObjectTable = OmenTools.Dalamud.Services.Game.Object.Abstractions.IObjectTable;
 using IAetheryteList = OmenTools.Dalamud.Services.Game.UI.Abstractions.IAetheryteList;
 using OmenTaskHelper = OmenTools.Threading.TaskHelper.TaskHelper;
+using TreeTooltipManager = TreeTools.Tooltips.TooltipManager;
 
 namespace TreeTools;
 
@@ -43,6 +44,7 @@ public sealed partial class Runtime : IAsyncDisposable
     private readonly Task              expansionStartup;
     private Task?                      serviceStartup;
     private Task?                      disposal;
+    private TreeTooltipManager?        tooltipManager;
     private bool                       expansionPrepared;
 
     private Runtime(IDalamudPluginInterface source)
@@ -81,6 +83,9 @@ public sealed partial class Runtime : IAsyncDisposable
 
     internal IFramework Framework { get; }
     internal IPluginLog PluginLog { get; }
+
+    internal TreeTooltipManager TooltipManager => Volatile.Read(ref tooltipManager)
+        ?? throw new InvalidOperationException("TreeTools TooltipManager has not been initialized.");
 
     public IDalamudPluginInterface PluginInterface { get; }
 
@@ -134,6 +139,27 @@ public sealed partial class Runtime : IAsyncDisposable
         }, cancellationToken).ConfigureAwait(false);
         await Task.Run(() => Invoke(PreloadServices, state, cancellationToken), cancellationToken).ConfigureAwait(false);
         await StartServicesAsync(serviceOrder, cancellationToken).ConfigureAwait(false);
+        _ = await Threading.FrameworkWorkScheduler.RunAsync(() =>
+        {
+            var manager = new TreeTooltipManager(
+                PluginInterface.GetService(typeof(IAddonLifecycle)) as IAddonLifecycle
+                    ?? throw new InvalidOperationException("Addon lifecycle service is unavailable."),
+                PluginInterface.GetService(typeof(IGameInteropProvider)) as IGameInteropProvider
+                    ?? throw new InvalidOperationException("Game interop service is unavailable."),
+                Framework,
+                PluginLog);
+            lifetime.AddAsync(() => ReleaseAsync<Action>(
+            [
+                () =>
+                {
+                    Volatile.Write(ref tooltipManager, null);
+                    manager.Dispose();
+                }
+            ], static action => action()));
+            manager.Initialize();
+            Volatile.Write(ref tooltipManager, manager);
+            return manager;
+        }, cancellationToken).ConfigureAwait(false);
         Set(nameof(DService.IsInitialized), true);
     }
 
