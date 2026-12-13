@@ -9,6 +9,7 @@ using OmenTools;
 using OmenTools.Extensions;
 using OmenTools.Info.Lumina;
 using OmenTools.Interop.Game;
+using OmenTools.Interop.Game.Lumina;
 using OmenTools.Interop.Game.Models;
 using OmenTools.OmenService;
 using OmenTools.OmenService.Abstractions;
@@ -35,6 +36,13 @@ public sealed partial class Runtime : IAsyncDisposable
     private static readonly Action     ClearCompSigCache = typeof(CompSig).GetMethod("ClearCache", BindingFlags.Static | BindingFlags.NonPublic)
         ?.CreateDelegate<Action>()
         ?? throw new MissingMethodException(typeof(CompSig).FullName, "ClearCache");
+    private static readonly Action     ClearLuminaSearchCache = (typeof(DService).Assembly.GetType("OmenTools.Interop.Game.Lumina.Searcher.LuminaSearchIndexCache")
+            ?? throw new TypeLoadException("OmenTools.Interop.Game.Lumina.Searcher.LuminaSearchIndexCache"))
+        .GetMethod("Clear", BindingFlags.Static | BindingFlags.NonPublic)
+        ?.CreateDelegate<Action>()
+        ?? throw new MissingMethodException("OmenTools.Interop.Game.Lumina.Searcher.LuminaSearchIndexCache", "Clear");
+    private static readonly FieldInfo  CachedICUArgsField = typeof(StringFormatExtension).GetField("cachedICUArgs", BindingFlags.Static | BindingFlags.NonPublic)
+        ?? throw new MissingFieldException(typeof(StringFormatExtension).FullName, "cachedICUArgs");
     private static readonly FieldInfo  UldFileCacheField = typeof(AtkUldPartExtension).GetField("FileExistsCache", BindingFlags.Static | BindingFlags.NonPublic)
         ?? throw new MissingFieldException(typeof(AtkUldPartExtension).FullName, "FileExistsCache");
     private static readonly FieldInfo  UldThemePathField = typeof(AtkUldPartExtension).GetField("ThemeTexturePaths", BindingFlags.Static | BindingFlags.NonPublic)
@@ -224,12 +232,15 @@ public sealed partial class Runtime : IAsyncDisposable
             () => Set(nameof(DService.ObjectTable), null),
             () => Set(nameof(DService.AetheryteList), null),
             () => Get<Dictionary<Type, IOmenDalamudService>>("OmenDalamudServices").Clear(),
-            () => Sheets.Worlds.Clear(),
+            ClearLuminaSearchCache,
+            ULDPartResolver.ClearCache,
             () => CNWorldSheets.Clear(),
-            () => LGBAssets.ZoneLineExitRanges.Clear(),
+            LGBAssets.ResetCache,
             () => (UldFileCacheField.GetValue(null) as System.Collections.IDictionary)?.Clear(),
             () => (UldThemePathField.GetValue(null) as System.Collections.IDictionary)?.Clear(),
-            ClearCompSigCache
+            ClearCompSigCache,
+            () => (CachedICUArgsField.GetValue(null) as System.Collections.IDictionary)?.Clear(),
+            AtkEventManager.DrainDeferredFreesNow
         ], static action => action()));
         lifetime.AddAsync(async () =>
         {

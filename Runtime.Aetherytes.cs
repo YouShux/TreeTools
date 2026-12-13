@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Dalamud.Plugin.Services;
+using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using Lumina.Excel.Sheets;
 using OmenTools.Extensions;
 using OmenTools.Info.Game.AetheryteRecord;
@@ -68,14 +69,9 @@ public sealed partial class Runtime
             RuntimeHelpers.PrepareMethod((method ?? throw new MissingMethodException("Aetheryte startup method is unavailable.")).MethodHandle);
         }
         cancellationToken.ThrowIfCancellationRequested();
-        Dictionary<string, object> arguments = new()
-        {
-            ["zoneName"] = string.Empty,
-            ["houseType"] = string.Empty,
-            ["ward"] = 1,
-            ["plot"] = 1
-        };
-        string.FormatICUText("{zoneName}{houseType}{ward}{plot}", arguments);
+        string.FormatICUText(
+            "{zoneName}{houseType}{ward}{plot}",
+            [("zoneName", string.Empty), ("houseType", string.Empty), ("ward", 1), ("plot", 1)]);
     }
 
     private Task BuildAetheryteRecordsAsync
@@ -143,6 +139,7 @@ public sealed partial class Runtime
         clientState.TerritoryChanged += OnZoneChanged;
         gameState.Login += OnLogin;
         gameState.WorldChanged += OnWorldChanged;
+        gameState.WarpComplete += OnWarpComplete;
         gameState.Logout += OnLogout;
         lifetime.OnStopping(Stop);
         lifetime.AddAsync(async () =>
@@ -189,6 +186,8 @@ public sealed partial class Runtime
             }
         }
 
+        void OnWarpComplete(WarpType _) => OnZoneChanged(0);
+
         void OnLogout()
         {
             lock (syncRoot)
@@ -202,6 +201,7 @@ public sealed partial class Runtime
                 clientState.TerritoryChanged -= OnZoneChanged;
                 gameState.Login -= OnLogin;
                 gameState.WorldChanged -= OnWorldChanged;
+                gameState.WarpComplete -= OnWarpComplete;
                 gameState.Logout -= OnLogout;
                 scope.Stop();
             }

@@ -1,5 +1,5 @@
-using OmenTools.Info.Lumina;
 using OmenTools.Info.Lumina.ExtraSheets;
+using OmenWorlds = OmenTools.Info.Game.Data.Worlds;
 
 namespace TreeTools.Data;
 
@@ -16,14 +16,11 @@ public static class CNWorldSheets
         {
             lock (SyncRoot)
             {
-                return worlds ??= Sheets.Worlds
-                    .Where(static x => x.Key is > 1000 and < 2000 &&
-                                       x.Value.DataCenter.RowId != 0 &&
-                                       x.Value.Region == 2 &&
-                                       x.Value.DataCenter.Value.Region.RowId == 5 &&
-                                       x.Value.UserType == 101 &&
-                                       x.Key != 1200)
-                    .ToDictionary(static x => x.Key, static x => x.Value);
+                return worlds ??= OmenWorlds.GetPlayableWorlds()
+                    .Where(static x => x.Region == 2 &&
+                                       x.DataCenter.Value.Region.RowId == 5 &&
+                                       x.UserType == 101)
+                    .ToDictionary(static x => x.RowId, static x => x);
             }
         }
     }
