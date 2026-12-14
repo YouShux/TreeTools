@@ -268,6 +268,7 @@ public static partial class OmniControls
         var tokens = OmniTheme.Tokens;
         var isFavorite = icon == FontAwesomeIcon.Heart;
         var useFavoriteStyle = isFavorite || favoriteStyle;
+        var selectedBorder = active && !useFavoriteStyle;
         var pos = ImGui.GetCursorScreenPos();
         var radius = useFavoriteStyle ? OmniTheme.CheckboxRounding() : OmniTheme.Scale(tokens.ButtonRadius);
         var drawList = ImGui.GetWindowDrawList();
@@ -285,6 +286,8 @@ public static partial class OmniControls
             var glassPos = pos + new Vector2(0f, GlassMotion.ButtonOffset());
             DrawMaterialControl(drawList, glassPos, size, GlassMotion.ButtonFill(active ? tokens.Accent : tokens.Surface),
                 radius, GlassMotion.CurrentItemID, active);
+            if (selectedBorder)
+                DrawSelectedControlFrame(drawList, glassPos, size, radius, ImGui.GetStyle().Alpha, skipClipCheck: true);
             if (iconVisible)
             {
                 DrawScaledIcon(drawList, GetIconText(icon), pos + size * 0.5f,
@@ -334,15 +337,23 @@ public static partial class OmniControls
 
         if (!clipped)
         {
-            DrawControlFrame(
-                drawList,
-                pos,
-                size,
-                radius,
-                useFavoriteStyle ? OmniTheme.CheckboxBorderThickness(active) : OmniTheme.BorderThickness(),
-                styleAlpha,
-                skipClipCheck: true);
-            DrawControlHighlight(drawList, pos, size, radius, styleAlpha, skipClipCheck: true);
+            if (selectedBorder)
+            {
+                DrawControlHighlight(drawList, pos, size, radius, styleAlpha, skipClipCheck: true);
+                DrawSelectedControlFrame(drawList, pos, size, radius, styleAlpha, skipClipCheck: true);
+            }
+            else
+            {
+                DrawControlFrame(
+                    drawList,
+                    pos,
+                    size,
+                    radius,
+                    useFavoriteStyle ? OmniTheme.CheckboxBorderThickness(active) : OmniTheme.BorderThickness(),
+                    styleAlpha,
+                    skipClipCheck: true);
+                DrawControlHighlight(drawList, pos, size, radius, styleAlpha, skipClipCheck: true);
+            }
             if (iconVisible)
             {
                 var iconText = GetIconText(icon);
@@ -1975,8 +1986,11 @@ public static partial class OmniControls
         {
             if (usesMaterial)
             {
-                DrawMaterialControl(drawList, pos + new Vector2(0f, GlassMotion.ButtonOffset()), size,
+                var buttonPos = pos + new Vector2(0f, GlassMotion.ButtonOffset());
+                DrawMaterialControl(drawList, buttonPos, size,
                     GlassMotion.ButtonFill(normal), radius, GlassMotion.CurrentItemID, selected);
+                if (selected)
+                    DrawSelectedControlFrame(drawList, buttonPos, size, radius, styleAlpha, skipClipCheck: true);
             }
             else
             {
@@ -1993,8 +2007,16 @@ public static partial class OmniControls
                         : normal;
                 DrawControlShadow(drawList, pos, size, radius, 1f, styleAlpha, skipClipCheck: true);
                 drawList.AddRectFilled(pos, pos + size, OmniTheme.Color(fill, styleAlpha), radius);
-                DrawControlFrame(drawList, pos, size, radius, OmniTheme.BorderThickness(), styleAlpha, skipClipCheck: true);
-                DrawControlHighlight(drawList, pos, size, radius, styleAlpha, skipClipCheck: true);
+                if (selected)
+                {
+                    DrawControlHighlight(drawList, pos, size, radius, styleAlpha, skipClipCheck: true);
+                    DrawSelectedControlFrame(drawList, pos, size, radius, styleAlpha, skipClipCheck: true);
+                }
+                else
+                {
+                    DrawControlFrame(drawList, pos, size, radius, OmniTheme.BorderThickness(), styleAlpha, skipClipCheck: true);
+                    DrawControlHighlight(drawList, pos, size, radius, styleAlpha, skipClipCheck: true);
+                }
             }
 
             if (!customContent)
@@ -2996,6 +3018,37 @@ public static partial class OmniControls
             pos + size - new Vector2(half),
             styleAlpha < 0f ? OmniTheme.Color(OmniTheme.Tokens.Border) : OmniTheme.Color(OmniTheme.Tokens.Border, styleAlpha),
             MathF.Max(0f, radius - half),
+            ImDrawFlags.RoundCornersAll,
+            thickness);
+    }
+
+    internal static void DrawSelectedControlFrame
+    (
+        ImDrawListPtr drawList,
+        Vector2       pos,
+        Vector2       size,
+        float         radius,
+        float         styleAlpha = -1f,
+        bool          skipClipCheck = false
+    )
+    {
+        var thickness = OmniTheme.SelectedBorderThickness();
+        if (thickness <= 0.01f || size.X <= thickness || size.Y <= thickness)
+        {
+            return;
+        }
+
+        if (!skipClipCheck && IsRectClipped(drawList, pos - Vector2.One, pos + size + Vector2.One))
+            return;
+
+        // ImGui.AddRect 内置 0.5px 路径内缩；按 (thickness - 1) * 0.5 补偿使描边外沿紧贴控件外框且不在零内边距子窗口边缘被裁剪。
+        var inset = MathF.Max(0f, (thickness - 1f) * 0.5f);
+        var borderColor = OmniTheme.SelectedBorderColor;
+        drawList.AddRect(
+            pos + new Vector2(inset),
+            pos + size - new Vector2(inset),
+            styleAlpha < 0f ? OmniTheme.Color(borderColor) : OmniTheme.Color(borderColor, styleAlpha),
+            MathF.Max(0f, radius - thickness * 0.5f),
             ImDrawFlags.RoundCornersAll,
             thickness);
     }

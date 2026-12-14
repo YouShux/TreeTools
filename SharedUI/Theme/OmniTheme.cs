@@ -220,6 +220,11 @@ public static class OmniTheme
         _ => Tokens.Success
     });
 
+    public static Vector4 SelectedBorderColor => ControlAccent with
+    {
+        W = 0.85f
+    };
+
     internal static void ResetMaterialState() => GlassMotion.Clear();
 
     internal static Vector4 TooltipBackground => scopedTokens?.Background ?? Tokens.Primary;
@@ -310,6 +315,8 @@ public static class OmniTheme
     public static float ContentGap() => Scale(Tokens.WindowPadding.X);
 
     public static float BorderThickness() => Scale(Tokens.BorderThickness);
+
+    public static float SelectedBorderThickness() => MathF.Max(1.25f, Scale(Tokens.BorderThickness + 0.3f));
 
     public static float MainPanelBorderThickness() => UsesDarkPalette && !IsGlass ? Scale(1.25f) : Scale(2.4f);
 
