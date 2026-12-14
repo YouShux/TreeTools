@@ -25,6 +25,7 @@ Omni Toolbox 的通用运行时、基础设施与共享界面组件库。
 | `TreeTools.IO` | 避免半写入损坏配置的原子文件操作 `AtomicFile` |
 | `TreeTools.Text` | 简繁转换与拼音搜索匹配 |
 | `TreeTools.Serialization` / `Reflection` | 可卸载程序集上下文的共享 JSON 与动态代理元数据清理 |
+| `TreeTools.UI` | 独立 ImGui 字体图集管理 `Fonts` 与 Escape 关闭抑制器 `EscapeCloseController` / `IEscapeClosableWindow` |
 | `SharedUI`（`OmniUI.projitems`） | 通过共享工程项复用的 ImGui 控件、主题、窗口框架、集合工具及可选 `LiquidGlass` 渲染组件 |
 
 ## 宿主接入

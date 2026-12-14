@@ -166,6 +166,21 @@ public sealed partial class Runtime : IAsyncDisposable
             ], static action => action()));
             manager.Initialize();
             Volatile.Write(ref tooltipManager, manager);
+            var fontAtlas = UI.Fonts.Initialize(PluginInterface.UiBuilder, lifetime);
+            try
+            {
+                lifetime.AddAsync(() => ReleaseAsync<Action>(
+                [
+                    UI.Fonts.Shutdown,
+                    fontAtlas.Dispose
+                ], static action => action()));
+            }
+            catch
+            {
+                UI.Fonts.Shutdown();
+                fontAtlas.Dispose();
+                throw;
+            }
             return manager;
         }, cancellationToken).ConfigureAwait(false);
         Set(nameof(DService.IsInitialized), true);
