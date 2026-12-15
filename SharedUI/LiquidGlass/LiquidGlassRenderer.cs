@@ -542,10 +542,6 @@ internal sealed unsafe partial class LiquidGlassRenderer : IDisposable
 
             context->PSSetShaderResources(0, 1, &nullShaderResource);
         }
-        catch (Exception exception)
-        {
-            MarkRenderFailure(exception);
-        }
         finally
         {
             if (!resourceRetained)

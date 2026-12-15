@@ -127,7 +127,7 @@ public sealed partial class Runtime
             {
                 await startup.ConfigureAwait(false);
             }
-            catch (Exception) when (!startup.IsCompletedSuccessfully)
+            catch (Exception)
             {
             }
         }

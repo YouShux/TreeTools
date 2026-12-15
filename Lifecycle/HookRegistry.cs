@@ -1,4 +1,5 @@
 using Dalamud.Hooking;
+using OmenTools;
 using OmenTools.Interop.Game.Models;
 
 namespace TreeTools.Lifecycle;
@@ -15,7 +16,32 @@ public sealed class HookRegistry : IDisposable
     ) where T : Delegate
     {
         ObjectDisposedException.ThrowIf(disposed, this);
-        var hook = signature.GetHook(detour);
+        return EnableAndTrack(signature.GetHook(detour));
+    }
+
+    public unsafe Hook<T> Register<T>
+    (
+        void* address,
+        T     detour
+    ) where T : Delegate =>
+        Register((nint)address, detour);
+
+    public Hook<T> Register<T>
+    (
+        nint address,
+        T    detour
+    ) where T : Delegate
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        if (address == 0)
+            throw new InvalidOperationException("Hook target address is null.");
+
+        var hook = DService.Instance().Hook.HookFromAddress(address, detour);
+        return EnableAndTrack(hook);
+    }
+
+    private Hook<T> EnableAndTrack<T>(Hook<T> hook) where T : Delegate
+    {
         try
         {
             hook.Enable();

@@ -25,30 +25,12 @@ public sealed class CombatController
     private bool previousBossModAIEnabled;
     private int? previousBossModMasterSlot;
 
-    private ICallGateSubscriber<bool, bool>? pauseMovement;
-    private ICallGateSubscriber<List<string>, bool, List<string>>? configuration;
+    private readonly BossModControlLease bossModLease = new();
     private ICallGateSubscriber<int>? forbiddenZones;
     private ICallGateSubscriber<Vector3, Vector3, bool>? dashSafety;
-    private bool movementCaptured;
-    private bool previousMovementPaused;
-    private bool appliedMovementPaused;
 
-    private ICallGateSubscriber<string, string?>? getPreset;
-    private ICallGateSubscriber<string, bool, bool>? createPreset;
-    private ICallGateSubscriber<string, bool>? deletePreset;
-    private ICallGateSubscriber<string?>? getActivePreset;
-    private ICallGateSubscriber<string, bool>? setActivePreset;
-    private ICallGateSubscriber<bool>? clearActivePreset;
-    private ICallGateSubscriber<bool>? getForceDisabled;
-    private ICallGateSubscriber<bool>? setForceDisabled;
-    private ICallGateSubscriber<List<string>>? getActivePresets;
-    private ICallGateSubscriber<List<string>, bool>? setActivePresets;
-    private ICallGateSubscriber<bool>? hasQueuedActions;
     private string? rotationPresetName;
     private string? transformationPresetName;
-    private string? previousPresetName;
-    private List<string>? previousPresetNames;
-    private bool previousForceDisabled;
     private bool previousForbidActions;
     private bool forbidActionsApplied;
     private long forbidActionsAppliedAt;
@@ -109,9 +91,9 @@ public sealed class CombatController
         outputRotation = provider;
         try
         {
-            if (PrepareOutput() && rotationPresetName is { } name && SetOutputPreset(name) &&
+            if (PrepareOutput() && rotationPresetName is { } name && bossModLease.TrySetActivePreset(name) &&
                 SetMovementPaused(false) &&
-                UpdateOutputTransition(outputDrainPending && (hasQueuedActions?.InvokeFunc() ?? true)))
+                UpdateOutputTransition(outputDrainPending && bossModLease.HasQueuedActions()))
             {
                 StartBossMod(keepBossModAI);
                 IsWaitingForTarget = provider == CombatRotationProvider.RotationSolverReborn && rotation is null;
@@ -153,7 +135,7 @@ public sealed class CombatController
                     return false;
                 }
                 IsWaitingForTarget = true;
-                if (!UpdateOutputTransition(outputDrainPending && (hasQueuedActions?.InvokeFunc() ?? true)))
+                if (!UpdateOutputTransition(outputDrainPending && bossModLease.HasQueuedActions()))
                 {
                     error = "combat_output_transition_timeout";
                     return false;
@@ -194,8 +176,7 @@ public sealed class CombatController
         {
             if (outputCaptured && !ValidateOutput())
                 error = "combat_output_ownership_changed";
-            else if (movementCaptured &&
-                     (!TryReadMovementPaused(out var paused) || paused != appliedMovementPaused))
+            else if (!bossModLease.ValidateMovementOwnership())
                 error = "combat_movement_ownership_changed";
             else if (bossModStarted && (!TryReadBossModAIEnabled(out var enabled) || !enabled))
                 error = "bossmod_ai_ownership_changed";
@@ -288,14 +269,13 @@ public sealed class CombatController
                 ? (int?)masterSlot.GetValue(manager) : null;
             if (!alreadyEnabled)
             {
-                var outputPreset = outputCaptured && getActivePreset is { HasFunction: true }
-                    ? getActivePreset.InvokeFunc() : null;
+                var outputPreset = outputCaptured ? bossModLease.GetActivePreset() : null;
                 outputClearedByAI = outputCaptured && outputPreset is not null &&
                                     (outputPreset == rotationPresetName || outputPreset == transformationPresetName);
                 ChatManager.Instance().SendMessage("/bmrai on");
                 if (outputCaptured && outputPreset is not null &&
                     (outputPreset == rotationPresetName || outputPreset == transformationPresetName) &&
-                    !SetOutputPreset(outputPreset))
+                    !bossModLease.TrySetActivePreset(outputPreset))
                     throw new InvalidOperationException("BossMod cleared the automation output preset during AI startup.");
                 outputClearedByAI = false;
             }
@@ -313,7 +293,7 @@ public sealed class CombatController
         {
             try
             {
-                var current = getActivePreset is { HasFunction: true } ? getActivePreset.InvokeFunc() : null;
+                var current = bossModLease.GetActivePreset();
                 ownedOutputBeforeStop |= current is not null &&
                                          (current == rotationPresetName || current == transformationPresetName);
             }
@@ -321,7 +301,7 @@ public sealed class CombatController
             {
             }
         }
-        RestoreMovement();
+        bossModLease.RestoreMovement();
         if (IsActive)
         {
             AutoAttackCommand.Disable();
@@ -388,10 +368,10 @@ public sealed class CombatController
     {
         try
         {
-            if (!PrepareOutput() || rotationPresetName is not { } name || !SetOutputPreset(name) ||
+            if (!PrepareOutput() || rotationPresetName is not { } name || !bossModLease.TrySetActivePreset(name) ||
                 !SetMovementPaused(false)) return false;
             transformationActive = false;
-            if (!UpdateOutputTransition(outputDrainPending && (hasQueuedActions?.InvokeFunc() ?? true))) return false;
+            if (!UpdateOutputTransition(outputDrainPending && bossModLease.HasQueuedActions())) return false;
             if (IsOutputTransitionPending)
             {
                 if (!StopRotation()) return false;
@@ -420,8 +400,8 @@ public sealed class CombatController
             if (!CanStartRotation(SelectedRotation)) return false;
             if (!transformed || !transformationActive)
             {
-                if (!SetOutputPreset(idleName) ||
-                    !UpdateOutputTransition(hasQueuedActions?.InvokeFunc() ?? true)) return false;
+                if (!bossModLease.TrySetActivePreset(idleName) ||
+                    !UpdateOutputTransition(bossModLease.HasQueuedActions())) return false;
                 transformationActive = false;
                 if (IsOutputTransitionPending)
                 {
@@ -429,7 +409,7 @@ public sealed class CombatController
                     return true;
                 }
             }
-            if (transformed && !SetOutputPreset(name)) return false;
+            if (transformed && !bossModLease.TrySetActivePreset(name)) return false;
             transformationActive = transformed;
             outputDrainPending = false;
             StartBossMod();
@@ -446,10 +426,10 @@ public sealed class CombatController
         if (!outputCaptured) return true;
         try
         {
-            if (!ValidateOutput() || rotationPresetName is not { } name || !SetOutputPreset(name)) return false;
+            if (!ValidateOutput() || rotationPresetName is not { } name || !bossModLease.TrySetActivePreset(name)) return false;
             transformationActive = false;
             outputDrainPending = true;
-            return UpdateOutputTransition(hasQueuedActions?.InvokeFunc() ?? true);
+            return UpdateOutputTransition(bossModLease.HasQueuedActions());
         }
         catch
         {
@@ -488,28 +468,11 @@ public sealed class CombatController
         if (!HasBossMod()) return false;
         var provider = SelectedRotation;
         if (rotation == null && !CanStartRotation(provider)) return false;
-        var pluginInterface = DService.Instance().PI;
-        getPreset ??= pluginInterface.GetIpcSubscriber<string, string?>("BossMod.Presets.Get");
-        createPreset ??= pluginInterface.GetIpcSubscriber<string, bool, bool>("BossMod.Presets.Create");
-        deletePreset ??= pluginInterface.GetIpcSubscriber<string, bool>("BossMod.Presets.Delete");
-        getActivePreset ??= pluginInterface.GetIpcSubscriber<string?>("BossMod.Presets.GetActive");
-        setActivePreset ??= pluginInterface.GetIpcSubscriber<string, bool>("BossMod.Presets.SetActive");
-        clearActivePreset ??= pluginInterface.GetIpcSubscriber<bool>("BossMod.Presets.ClearActive");
-        getForceDisabled ??= pluginInterface.GetIpcSubscriber<bool>("BossMod.Presets.GetForceDisabled");
-        setForceDisabled ??= pluginInterface.GetIpcSubscriber<bool>("BossMod.Presets.SetForceDisabled");
-        getActivePresets ??= pluginInterface.GetIpcSubscriber<List<string>>("BossMod.Presets.GetActiveList");
-        setActivePresets ??= pluginInterface.GetIpcSubscriber<List<string>, bool>("BossMod.Presets.SetActiveList");
-        hasQueuedActions ??= pluginInterface.GetIpcSubscriber<bool>("BossMod.Rotation.ActionQueue.HasEntries");
-        if (!getPreset.HasFunction || !createPreset.HasFunction || !deletePreset.HasFunction ||
-            !getActivePreset.HasFunction || !setActivePreset.HasFunction || !clearActivePreset.HasFunction ||
-            !getForceDisabled.HasFunction || !hasQueuedActions.HasFunction ||
-            getActivePresets.HasFunction != setActivePresets.HasFunction ||
-            !TryReadAIFlag("ForbidActions", out previousForbidActions)) return false;
+        if (!bossModLease.HasPresetManagementIPCs ||
+            !bossModLease.TryReadAIFlag("ForbidActions", out previousForbidActions) ||
+            !bossModLease.TryCapturePresets(requireFullPresetManagement: true))
+            return false;
 
-        previousForceDisabled = getForceDisabled.InvokeFunc();
-        previousPresetName = previousForceDisabled ? null : getActivePreset.InvokeFunc();
-        previousPresetNames = !previousForceDisabled && getActivePresets.HasFunction
-            ? getActivePresets.InvokeFunc().ToList() : null;
         var suffix = Guid.NewGuid().ToString("N");
         rotationPresetName = $"OmniAutoDeepDungeon.Rotation.{suffix}";
         transformationPresetName = $"OmniAutoDeepDungeon.Transformation.{suffix}";
@@ -517,7 +480,7 @@ public sealed class CombatController
         outputCaptured = true;
         foreach (var (name, transform) in new[] { (rotationPresetName, false), (transformationPresetName, true) })
         {
-            var created = createPreset.InvokeFunc(CreateOutputPreset(name, transform).ToString(Formatting.None), false);
+            var created = bossModLease.CreatePreset(CreateOutputPreset(name, transform).ToString(Formatting.None), false);
             if (transform) transformationPresetCreated = created;
             else rotationPresetCreated = created;
             if (!created || !MatchesOutputPreset(name, transform))
@@ -527,13 +490,10 @@ public sealed class CombatController
             }
         }
         outputPresetsVerified = true;
-        configuration ??= pluginInterface.GetIpcSubscriber<List<string>, bool, List<string>>("BossMod.Configuration");
-        var response = configuration.InvokeFunc(["AIConfig", "ForbidActions", bool.TrueString], false);
-        forbidActionsApplied = response is { Count: 0 } &&
-                               TryReadAIFlag("ForbidActions", out var applied) && applied;
+        forbidActionsApplied = bossModLease.TryWriteAIFlag("ForbidActions", true);
         forbidActionsAppliedAt = forbidActionsApplied ? Environment.TickCount64 : 0;
         if (!forbidActionsApplied ||
-            !SetOutputPreset(rotationPresetName))
+            !bossModLease.TrySetActivePreset(rotationPresetName))
         {
             RestoreOutput();
             return false;
@@ -544,45 +504,27 @@ public sealed class CombatController
 
     private bool ValidateOutput()
     {
-        if (!HasBossMod() || getActivePreset is not { HasFunction: true } ||
-            !TryReadAIFlag("ForbidActions", out var forbidden) || !forbidden) return false;
-        var current = getActivePreset.InvokeFunc();
+        if (!HasBossMod() || !bossModLease.TryGetActivePreset(out var current) ||
+            !bossModLease.TryReadAIFlag("ForbidActions", out var forbidden) || !forbidden) return false;
         if (current != rotationPresetName && current != transformationPresetName)
         {
             var expected = transformationActive ? transformationPresetName : rotationPresetName;
             if (!previousBossModAIEnabled || previousForbidActions || expected is null ||
-                Environment.TickCount64 - forbidActionsAppliedAt > 1_000 || !SetOutputPreset(expected))
+                Environment.TickCount64 - forbidActionsAppliedAt > 1_000 || !bossModLease.TrySetActivePreset(expected))
                 return false;
             current = expected;
         }
-        if (previousPresetNames is not null)
+        if (bossModLease.HasPresetSnapshotList)
         {
-            if (getActivePresets is not { HasFunction: true }) return false;
-            var names = getActivePresets.InvokeFunc();
-            if (names is not { Count: 1 } || names[0] != current) return false;
+            if (!bossModLease.TryGetActivePresets(out var names) || names is not { Count: 1 } || names[0] != current)
+                return false;
         }
         return MatchesOutputPreset(current, current == transformationPresetName);
     }
 
-    private bool SetOutputPreset(string name)
-    {
-        if (getActivePreset is not { HasFunction: true } || setActivePreset is not { HasFunction: true })
-            return false;
-        if (getActivePreset.InvokeFunc() == name) return true;
-        if (previousPresetNames is not null)
-        {
-            if (setActivePresets is not { HasFunction: true } || getActivePresets is not { HasFunction: true } ||
-                !setActivePresets.InvokeFunc([name])) return false;
-            var names = getActivePresets.InvokeFunc();
-            return names is { Count: 1 } && names[0] == name && getActivePreset.InvokeFunc() == name;
-        }
-        return setActivePreset.InvokeFunc(name) && getActivePreset.InvokeFunc() == name;
-    }
-
     private bool MatchesOutputPreset(string? name, bool transform)
     {
-        if (string.IsNullOrEmpty(name) || getPreset is not { HasFunction: true } ||
-            getPreset.InvokeFunc(name) is not { } json) return false;
+        if (string.IsNullOrEmpty(name) || bossModLease.GetPreset(name) is not { } json) return false;
         var preset = JObject.Parse(json);
         return preset.Value<string>("Name") == name &&
                JToken.DeepEquals(preset["Modules"], CreateOutputPreset(name, transform)["Modules"]);
@@ -605,28 +547,16 @@ public sealed class CombatController
         var canRestore = false;
         try
         {
+            List<string> ownedNames = [];
+            if (rotationPresetName is not null) ownedNames.Add(rotationPresetName);
+            if (transformationPresetName is not null) ownedNames.Add(transformationPresetName);
             canRestore = PluginDependencies.IsBossModRebornEnabled();
+            bossModLease.RestorePresets(ownedNames, allowClearedPreset);
             if (!canRestore)
                 return;
 
-            var current = getActivePreset is { HasFunction: true } ? getActivePreset.InvokeFunc() : null;
-            if (current == rotationPresetName || current == transformationPresetName || (allowClearedPreset && current == null))
-            {
-                if (previousForceDisabled && setForceDisabled is { HasFunction: true })
-                    setForceDisabled.InvokeFunc();
-                else if (previousPresetNames is not null && setActivePresets is { HasFunction: true } &&
-                         getActivePresets is { HasFunction: true })
-                    setActivePresets.InvokeFunc(previousPresetNames);
-                else if (previousPresetName is { Length: > 0 } && setActivePreset is { HasFunction: true })
-                    setActivePreset.InvokeFunc(previousPresetName);
-                else if (clearActivePreset is { HasFunction: true })
-                    clearActivePreset.InvokeFunc();
-            }
-            if (forbidActionsApplied && TryReadAIFlag("ForbidActions", out var currentForbidden) && currentForbidden &&
-                configuration is { HasFunction: true })
-            {
-                configuration.InvokeFunc(["AIConfig", "ForbidActions", previousForbidActions.ToString()], false);
-            }
+            if (forbidActionsApplied && bossModLease.TryReadAIFlag("ForbidActions", out var currentForbidden) && currentForbidden)
+                bossModLease.TryWriteAIFlag("ForbidActions", previousForbidActions);
         }
         catch (Exception)
         {
@@ -650,9 +580,6 @@ public sealed class CombatController
             outputClearedByAI = false;
             forbidActionsApplied = false;
             forbidActionsAppliedAt = 0;
-            previousPresetName = null;
-            previousPresetNames = null;
-            previousForceDisabled = false;
             rotationPresetName = null;
             transformationPresetName = null;
         }
@@ -663,23 +590,13 @@ public sealed class CombatController
         if (name is null || !created) return;
         try
         {
-            if (getPreset is not { HasFunction: true } || deletePreset is not { HasFunction: true }) return;
-            if (getPreset.InvokeFunc(name) == null) return;
+            if (bossModLease.GetPreset(name) == null) return;
             if (!outputPresetsVerified || MatchesOutputPreset(name, transform))
-                deletePreset.InvokeFunc(name);
+                bossModLease.DeletePreset(name);
         }
         catch (Exception)
         {
         }
-    }
-
-    private bool TryReadAIFlag(string fieldName, out bool value)
-    {
-        value = false;
-        configuration ??= DService.Instance().PI.GetIpcSubscriber<List<string>, bool, List<string>>("BossMod.Configuration");
-        if (!configuration.HasFunction) return false;
-        var values = configuration.InvokeFunc(["AIConfig", fieldName], false);
-        return values is { Count: 1 } && bool.TryParse(values[0], out value);
     }
 
     public string? GetRotationStartFailure() => GetRotationStartFailure(SelectedRotation);
@@ -842,18 +759,11 @@ public sealed class CombatController
     private static string? GetAEAssistFailure()
     {
         if (!IsPluginEnabled(AE_ASSIST_PLUGIN)) return "aeassist_unavailable";
-        try
-        {
-            var commands = DService.Instance().Command.Commands;
-            if (!commands.ContainsKey("/aestop")) return "aeassist_command_unavailable:/aestop";
-            if (!commands.ContainsKey("/aeTargetSelector")) return "aeassist_command_unavailable:/aeTargetSelector";
-            if (!commands.ContainsKey("/aepull")) return "aeassist_command_unavailable:/aepull";
-            return null;
-        }
-        catch
-        {
-            return "aeassist_probe_failed";
-        }
+        var commands = DService.Instance().Command.Commands;
+        if (!commands.ContainsKey("/aestop")) return "aeassist_command_unavailable:/aestop";
+        if (!commands.ContainsKey("/aeTargetSelector")) return "aeassist_command_unavailable:/aeTargetSelector";
+        if (!commands.ContainsKey("/aepull")) return "aeassist_command_unavailable:/aepull";
+        return null;
     }
 
     public static bool TryReadBossModAIEnabled(out bool enabled)
@@ -983,23 +893,7 @@ public sealed class CombatController
 
         try
         {
-            pauseMovement ??= DService.Instance().PI.GetIpcSubscriber<bool, bool>("BossMod.AI.PauseMovement");
-            if (!pauseMovement.HasFunction || !TryReadMovementPaused(out var current))
-                return false;
-            if (movementCaptured && current != appliedMovementPaused)
-            {
-                movementCaptured = false;
-                return false;
-            }
-            if (current == paused)
-                return true;
-
-            pauseMovement.InvokeFunc(paused);
-            if (!movementCaptured)
-                previousMovementPaused = current;
-            movementCaptured = true;
-            appliedMovementPaused = paused;
-            return true;
+            return bossModLease.TrySetMovementPaused(paused, captureOnlyOnChange: true, validateOwnership: true);
         }
         catch
         {
@@ -1069,56 +963,12 @@ public sealed class CombatController
         }
     }
 
-    private bool TryReadMovementPaused(out bool paused)
-    {
-        paused = false;
-        configuration ??= DService.Instance().PI.GetIpcSubscriber<List<string>, bool, List<string>>("BossMod.Configuration");
-        if (!configuration.HasFunction)
-            return false;
-
-        var values = configuration.InvokeFunc(["AIConfig", "ForbidMovement"], false);
-        return values is { Count: 1 } && bool.TryParse(values[0], out paused);
-    }
-
-    private void RestoreMovement()
-    {
-        if (!movementCaptured)
-            return;
-
-        try
-        {
-            if (!PluginDependencies.IsBossModRebornEnabled() || pauseMovement is not { HasFunction: true } ||
-                !TryReadMovementPaused(out var current))
-            {
-                return;
-            }
-            if (current == appliedMovementPaused)
-                pauseMovement.InvokeFunc(previousMovementPaused);
-        }
-        catch (Exception)
-        {
-        }
-        finally
-        {
-            movementCaptured = false;
-        }
-    }
-
     private static bool IsFinite(Vector3 position) =>
         float.IsFinite(position.X) && float.IsFinite(position.Y) && float.IsFinite(position.Z);
 
-    private static bool IsPluginEnabled(string internalName)
-    {
-        try
-        {
-            return DService.Instance().PI.InstalledPlugins.Any(
-                plugin => plugin.InternalName == internalName && plugin.IsLoaded);
-        }
-        catch
-        {
-            return false;
-        }
-    }
+    private static bool IsPluginEnabled(string internalName) =>
+        DService.Instance().PI.InstalledPlugins.Any(
+            plugin => plugin.InternalName == internalName && plugin.IsLoaded);
 
     private static bool TryInvokePromeRotation(string ipcName)
     {

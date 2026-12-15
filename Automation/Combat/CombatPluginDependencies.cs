@@ -5,13 +5,13 @@ using OmenTools.OmenService;
 
 namespace TreeTools.Automation.Combat;
 
-internal static class CombatPluginDependencies
+public static class CombatPluginDependencies
 {
-    internal const string AE_ASSIST_PLUGIN = "AEAssistV3";
-    internal const string PROME_ROTATION_PLUGIN = "PromeRotation";
-    internal const string RSR_PLUGIN = "RotationSolver";
+    public const string AE_ASSIST_PLUGIN = "AEAssistV3";
+    public const string PROME_ROTATION_PLUGIN = "PromeRotation";
+    public const string RSR_PLUGIN = "RotationSolver";
 
-    private static CombatRotationProvider? GetRotationProvider(string internalName) => internalName switch
+    public static CombatRotationProvider? GetRotationProvider(string internalName) => internalName switch
     {
         AE_ASSIST_PLUGIN => CombatRotationProvider.AEAssist,
         PROME_ROTATION_PLUGIN => CombatRotationProvider.PromeRotation,
@@ -19,7 +19,7 @@ internal static class CombatPluginDependencies
         _ => null
     };
 
-    internal static CombatRotationProvider? GetLoadedRotation(IEnumerable<IExposedPlugin> plugins, out bool conflict)
+    public static CombatRotationProvider? GetLoadedRotation(IEnumerable<IExposedPlugin> plugins, out bool conflict)
     {
         conflict = false;
         CombatRotationProvider? loaded = null;
@@ -37,15 +37,15 @@ internal static class CombatPluginDependencies
         return loaded;
     }
 
-    internal static bool IsOriginalBossModEnabled(IEnumerable<IExposedPlugin> plugins) =>
+    public static bool IsOriginalBossModEnabled(IEnumerable<IExposedPlugin> plugins) =>
         plugins.Any(static plugin => plugin.IsLoaded &&
             string.Equals(plugin.InternalName, BossModIPC.INTERNAL_NAME, StringComparison.OrdinalIgnoreCase));
 
-    internal static bool IsBossModRebornEnabled()
-    {
-        var plugins = DService.Instance().PI.InstalledPlugins;
-        return !IsOriginalBossModEnabled(plugins) &&
-               plugins.Any(static plugin => plugin.IsLoaded &&
-                   string.Equals(plugin.InternalName, BossModIPC.REBORN_INTERNAL_NAME, StringComparison.OrdinalIgnoreCase));
-    }
+    public static bool IsBossModRebornEnabled(IEnumerable<IExposedPlugin> plugins) =>
+        !IsOriginalBossModEnabled(plugins) &&
+        plugins.Any(static plugin => plugin.IsLoaded &&
+            string.Equals(plugin.InternalName, BossModIPC.REBORN_INTERNAL_NAME, StringComparison.OrdinalIgnoreCase));
+
+    public static bool IsBossModRebornEnabled() =>
+        IsBossModRebornEnabled(DService.Instance().PI.InstalledPlugins);
 }

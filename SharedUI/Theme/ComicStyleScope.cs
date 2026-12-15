@@ -2,13 +2,6 @@ using OmniToolbox.Config;
 
 namespace OmniToolbox.UI.Theme;
 
-public sealed class ComicStyleScope : IDisposable
-{
-    private OmniStyleScope scope = new();
-
-    public void Dispose() => scope.Dispose();
-}
-
 internal struct OmniStyleScope : IDisposable
 {
     private static readonly ImGuiCol[] ColorTargets =

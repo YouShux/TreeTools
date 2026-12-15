@@ -263,28 +263,12 @@ public static unsafe class ZoneOpcodeResolver
 
     private static nint GetOnReceivePacketAddress()
     {
-        try
-        {
-            var vt = PacketDispatcher.StaticVirtualTablePointer;
-            return vt == null ? 0 : (nint)vt->OnReceivePacket;
-        }
-        catch (Exception)
-        {
-            return 0;
-        }
+        var vt = PacketDispatcher.StaticVirtualTablePointer;
+        return vt == null ? 0 : (nint)vt->OnReceivePacket;
     }
 
-    private static nint TryScanSignature(CompSig sig)
-    {
-        try
-        {
-            return DService.Instance().SigScanner.TryScanText(sig.Signature, out var address) ? address : 0;
-        }
-        catch (Exception)
-        {
-            return 0;
-        }
-    }
+    private static nint TryScanSignature(CompSig sig) =>
+        DService.Instance().SigScanner.TryScanText(sig.Signature, out var address) ? address : 0;
 
     private static ushort TryReadOmenUpstream(Func<int> reader)
     {
@@ -837,7 +821,7 @@ public static class ZoneOpcodeParser
             return false;
 
         var offset = 0;
-        var pendingBase = 0; // 1 = rsp, 2 = rbp
+        var pendingBase = 0; // 基址寄存器：1 为 rsp，2 为 rbp
         var pendingDisp = 0;
         ushort pendingOpcode = 0;
         var pendingAge = 0;
@@ -942,7 +926,7 @@ public static class ZoneOpcodeParser
         disp = 0;
         imm = 0;
 
-        // C7 44 24 disp8 imm32 -> mov dword ptr [rsp+disp8], imm32
+        // 编码 C7 44 24 disp8 imm32：mov dword ptr [rsp+disp8], imm32
         if (insn.Length == 8 && insn[0] == 0xC7 && insn[1] == 0x44 && insn[2] == 0x24)
         {
             baseKind = 1;
@@ -951,7 +935,7 @@ public static class ZoneOpcodeParser
             return true;
         }
 
-        // C7 84 24 disp32 imm32 -> mov dword ptr [rsp+disp32], imm32
+        // 编码 C7 84 24 disp32 imm32：mov dword ptr [rsp+disp32], imm32
         if (insn.Length == 11 && insn[0] == 0xC7 && insn[1] == 0x84 && insn[2] == 0x24)
         {
             baseKind = 1;
@@ -960,7 +944,7 @@ public static class ZoneOpcodeParser
             return true;
         }
 
-        // C7 45 disp8 imm32 -> mov dword ptr [rbp+disp8], imm32
+        // 编码 C7 45 disp8 imm32：mov dword ptr [rbp+disp8], imm32
         if (insn.Length == 7 && insn[0] == 0xC7 && insn[1] == 0x45)
         {
             baseKind = 2;
@@ -969,7 +953,7 @@ public static class ZoneOpcodeParser
             return true;
         }
 
-        // C7 85 disp32 imm32 -> mov dword ptr [rbp+disp32], imm32
+        // 编码 C7 85 disp32 imm32：mov dword ptr [rbp+disp32], imm32
         if (insn.Length == 10 && insn[0] == 0xC7 && insn[1] == 0x85)
         {
             baseKind = 2;
@@ -987,7 +971,7 @@ public static class ZoneOpcodeParser
         disp = 0;
         imm = 0;
 
-        // 48 C7 44 24 disp8 imm32 -> mov qword ptr [rsp+disp8], imm32
+        // 编码 48 C7 44 24 disp8 imm32：mov qword ptr [rsp+disp8], imm32
         if (insn.Length == 9 && insn[0] == 0x48 && insn[1] == 0xC7 && insn[2] == 0x44 && insn[3] == 0x24)
         {
             baseKind = 1;
@@ -996,7 +980,7 @@ public static class ZoneOpcodeParser
             return true;
         }
 
-        // 48 C7 84 24 disp32 imm32 -> mov qword ptr [rsp+disp32], imm32
+        // 编码 48 C7 84 24 disp32 imm32：mov qword ptr [rsp+disp32], imm32
         if (insn.Length == 12 && insn[0] == 0x48 && insn[1] == 0xC7 && insn[2] == 0x84 && insn[3] == 0x24)
         {
             baseKind = 1;
@@ -1005,7 +989,7 @@ public static class ZoneOpcodeParser
             return true;
         }
 
-        // 48 C7 45 disp8 imm32 -> mov qword ptr [rbp+disp8], imm32
+        // 编码 48 C7 45 disp8 imm32：mov qword ptr [rbp+disp8], imm32
         if (insn.Length == 8 && insn[0] == 0x48 && insn[1] == 0xC7 && insn[2] == 0x45)
         {
             baseKind = 2;
@@ -1014,7 +998,7 @@ public static class ZoneOpcodeParser
             return true;
         }
 
-        // 48 C7 85 disp32 imm32 -> mov qword ptr [rbp+disp32], imm32
+        // 编码 48 C7 85 disp32 imm32：mov qword ptr [rbp+disp32], imm32
         if (insn.Length == 11 && insn[0] == 0x48 && insn[1] == 0xC7 && insn[2] == 0x85)
         {
             baseKind = 2;
@@ -1127,7 +1111,7 @@ public static class ZoneOpcodeParser
             {
                 if (p >= maxEnd)
                     return false;
-                p++; // op3
+                p++; // 三字节操作码第 3 字节
                 return FinishModRm(code, ref p, start, maxEnd, 0, out length);
             }
 
@@ -1135,11 +1119,11 @@ public static class ZoneOpcodeParser
             {
                 if (p >= maxEnd)
                     return false;
-                p++; // op3
+                p++; // 三字节操作码第 3 字节
                 return FinishModRm(code, ref p, start, maxEnd, 1, out length);
             }
 
-            // Jcc rel32
+            // 条件跳转（Jcc rel32）
             if (op2 is >= 0x80 and <= 0x8F)
                 return FinishFixed(ref p, start, maxEnd, 4, out length);
 
@@ -1175,7 +1159,7 @@ public static class ZoneOpcodeParser
             case 0xC2 or 0xCA:
                 return FinishFixed(ref p, start, maxEnd, 2, out length);
 
-            // enter imm16, imm8
+            // enter imm16, imm8（3 字节立即数）
             case 0xC8:
                 return FinishFixed(ref p, start, maxEnd, 3, out length);
 
@@ -1183,7 +1167,7 @@ public static class ZoneOpcodeParser
             case 0x05 or 0x0D or 0x15 or 0x1D or 0x25 or 0x2D or 0x35 or 0x3D or 0x68 or 0xA9:
                 return FinishFixed(ref p, start, maxEnd, immSize, out length);
 
-            // call/jmp rel32
+            // 相对 32 位调用或跳转（call/jmp rel32）
             case 0xE8 or 0xE9:
                 return FinishFixed(ref p, start, maxEnd, 4, out length);
 
@@ -1195,11 +1179,11 @@ public static class ZoneOpcodeParser
             case 0xA0 or 0xA1 or 0xA2 or 0xA3:
                 return FinishFixed(ref p, start, maxEnd, has67 ? 4 : 8, out length);
 
-            // ModRM + imm8
+            // ModRM 与 1 字节立即数
             case 0x6B or 0x80 or 0x83 or 0xC0 or 0xC1 or 0xC6:
                 return FinishModRm(code, ref p, start, maxEnd, 1, out length);
 
-            // ModRM + imm16/32
+            // ModRM 与 2/4 字节立即数
             case 0x69 or 0x81 or 0xC7:
                 return FinishModRm(code, ref p, start, maxEnd, immSize, out length);
 
