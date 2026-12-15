@@ -87,6 +87,26 @@ public sealed class BossModControlLease
     public bool TryReadMovementPaused(out bool paused) =>
         TryReadAIFlag("ForbidMovement", out paused);
 
+    public bool TryReadActionsForbidden(out bool forbidden)
+    {
+        // BMR 7.5.8.16+ 将 AIConfig.ForbidActions 改为反向语义的 AllowActions，优先探测新字段并兼容旧版。
+        if (TryReadAIFlag("AllowActions", out var allowed))
+        {
+            forbidden = !allowed;
+            return true;
+        }
+
+        return TryReadAIFlag("ForbidActions", out forbidden);
+    }
+
+    public bool TryWriteActionsForbidden(bool forbidden)
+    {
+        if (TryReadAIFlag("AllowActions", out _))
+            return TryWriteAIFlag("AllowActions", !forbidden);
+
+        return TryWriteAIFlag("ForbidActions", forbidden);
+    }
+
     public bool TryCaptureMovement()
     {
         if (IsMovementCaptured)

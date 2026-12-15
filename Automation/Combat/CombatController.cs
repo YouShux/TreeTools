@@ -22,6 +22,7 @@ public sealed class CombatController
     private uint rsrPriorityNameID;
     private ulong rsrTargetID;
     private bool bossModStarted;
+    private bool preBossModAICaptured;
     private bool previousBossModAIEnabled;
     private int? previousBossModMasterSlot;
 
@@ -258,16 +259,37 @@ public sealed class CombatController
         return rsrRunning ? "rotation_output_active" : null;
     }
 
+    private void CaptureBossModAIStateIfNeeded()
+    {
+        if (bossModStarted || preBossModAICaptured || !PluginDependencies.IsBossModRebornEnabled())
+            return;
+        if (!TryReadBossModAIManager(out var manager, out var behaviour, out var masterSlot))
+            return;
+        var alreadyEnabled = behaviour!.GetValue(manager) is not null;
+        previousBossModAIEnabled = alreadyEnabled;
+        previousBossModMasterSlot = alreadyEnabled && masterSlot is not null
+            ? (int?)masterSlot.GetValue(manager) : null;
+        preBossModAICaptured = true;
+    }
+
     private void StartBossMod(bool keepBossModAI = false)
     {
         if (!bossModStarted && PluginDependencies.IsBossModRebornEnabled())
         {
             var hasManager = TryReadBossModAIManager(out var manager, out var behaviour, out var masterSlot);
-            var alreadyEnabled = hasManager && behaviour!.GetValue(manager) is not null;
-            previousBossModAIEnabled = alreadyEnabled || keepBossModAI;
-            previousBossModMasterSlot = alreadyEnabled && masterSlot is not null
-                ? (int?)masterSlot.GetValue(manager) : null;
-            if (!alreadyEnabled)
+            var currentlyEnabled = hasManager && behaviour!.GetValue(manager) is not null;
+            if (preBossModAICaptured)
+            {
+                previousBossModAIEnabled |= keepBossModAI;
+                preBossModAICaptured = false;
+            }
+            else
+            {
+                previousBossModAIEnabled = currentlyEnabled || keepBossModAI;
+                previousBossModMasterSlot = currentlyEnabled && masterSlot is not null
+                    ? (int?)masterSlot.GetValue(manager) : null;
+            }
+            if (!currentlyEnabled)
             {
                 var outputPreset = outputCaptured ? bossModLease.GetActivePreset() : null;
                 outputClearedByAI = outputCaptured && outputPreset is not null &&
@@ -308,6 +330,7 @@ public sealed class CombatController
         }
 
         var rotationStopped = StopRotation();
+        var shouldDisableBossModAI = (bossModStarted || preBossModAICaptured) && !previousBossModAIEnabled;
 
         if (bossModStarted)
         {
@@ -329,7 +352,12 @@ public sealed class CombatController
             previousBossModAIEnabled = false;
             previousBossModMasterSlot = null;
         }
+        preBossModAICaptured = false;
         RestoreOutput(ownedOutputBeforeStop);
+        // BMR 7.5.8.16+ 的 Presets.SetActive 会以 toggleAutomovement=true 自动开启 AI；还原旧预设后确保关回。
+        if (shouldDisableBossModAI && IsPluginEnabled(BossModIPC.REBORN_INTERNAL_NAME) &&
+            TryReadBossModAIEnabled(out var stillEnabled) && stillEnabled)
+            ChatManager.Instance().SendMessage("/bmrai off");
         if (!rotationStopped)
             throw new InvalidOperationException("The selected rotation plugin did not confirm that automation output stopped.");
     }
@@ -409,7 +437,7 @@ public sealed class CombatController
                     return true;
                 }
             }
-            if (transformed && !bossModLease.TrySetActivePreset(name)) return false;
+            if (transformed && (!EnsureTransformationPreset() || !bossModLease.TrySetActivePreset(name))) return false;
             transformationActive = transformed;
             outputDrainPending = false;
             StartBossMod();
@@ -469,28 +497,26 @@ public sealed class CombatController
         var provider = SelectedRotation;
         if (rotation == null && !CanStartRotation(provider)) return false;
         if (!bossModLease.HasPresetManagementIPCs ||
-            !bossModLease.TryReadAIFlag("ForbidActions", out previousForbidActions) ||
+            !bossModLease.TryReadActionsForbidden(out previousForbidActions) ||
             !bossModLease.TryCapturePresets(requireFullPresetManagement: true))
             return false;
 
+        // Presets.SetActive 在 BMR 7.5.8.16+ 会顺带开启 AI，须在其前快照原始 AI 开关状态。
+        CaptureBossModAIStateIfNeeded();
         var suffix = Guid.NewGuid().ToString("N");
         rotationPresetName = $"OmniAutoDeepDungeon.Rotation.{suffix}";
         transformationPresetName = $"OmniAutoDeepDungeon.Transformation.{suffix}";
         outputRotation = provider;
         outputCaptured = true;
-        foreach (var (name, transform) in new[] { (rotationPresetName, false), (transformationPresetName, true) })
+        var created = bossModLease.CreatePreset(CreateOutputPreset(rotationPresetName, false).ToString(Formatting.None), false);
+        rotationPresetCreated = created;
+        if (!created || !MatchesOutputPreset(rotationPresetName, false))
         {
-            var created = bossModLease.CreatePreset(CreateOutputPreset(name, transform).ToString(Formatting.None), false);
-            if (transform) transformationPresetCreated = created;
-            else rotationPresetCreated = created;
-            if (!created || !MatchesOutputPreset(name, transform))
-            {
-                RestoreOutput();
-                return false;
-            }
+            RestoreOutput();
+            return false;
         }
         outputPresetsVerified = true;
-        forbidActionsApplied = bossModLease.TryWriteAIFlag("ForbidActions", true);
+        forbidActionsApplied = bossModLease.TryWriteActionsForbidden(true);
         forbidActionsAppliedAt = forbidActionsApplied ? Environment.TickCount64 : 0;
         if (!forbidActionsApplied ||
             !bossModLease.TrySetActivePreset(rotationPresetName))
@@ -502,24 +528,43 @@ public sealed class CombatController
         return true;
     }
 
+    private bool EnsureTransformationPreset()
+    {
+        if (transformationPresetCreated)
+            return MatchesOutputPreset(transformationPresetName, true);
+        if (transformationPresetName is null)
+            return false;
+        if (!bossModLease.CreatePreset(CreateOutputPreset(transformationPresetName, true).ToString(Formatting.None), false))
+            return false;
+        if (!MatchesOutputPreset(transformationPresetName, true))
+        {
+            bossModLease.DeletePreset(transformationPresetName);
+            return false;
+        }
+        transformationPresetCreated = true;
+        return true;
+    }
+
     private bool ValidateOutput()
     {
         if (!HasBossMod() || !bossModLease.TryGetActivePreset(out var current) ||
-            !bossModLease.TryReadAIFlag("ForbidActions", out var forbidden) || !forbidden) return false;
-        if (current != rotationPresetName && current != transformationPresetName)
+            !bossModLease.TryReadActionsForbidden(out var forbidden) || !forbidden) return false;
+        var matchesTransform = transformationPresetCreated && current == transformationPresetName;
+        if (current != rotationPresetName && !matchesTransform)
         {
             var expected = transformationActive ? transformationPresetName : rotationPresetName;
             if (!previousBossModAIEnabled || previousForbidActions || expected is null ||
                 Environment.TickCount64 - forbidActionsAppliedAt > 1_000 || !bossModLease.TrySetActivePreset(expected))
                 return false;
             current = expected;
+            matchesTransform = transformationPresetCreated && current == transformationPresetName;
         }
         if (bossModLease.HasPresetSnapshotList)
         {
             if (!bossModLease.TryGetActivePresets(out var names) || names is not { Count: 1 } || names[0] != current)
                 return false;
         }
-        return MatchesOutputPreset(current, current == transformationPresetName);
+        return MatchesOutputPreset(current, matchesTransform);
     }
 
     private bool MatchesOutputPreset(string? name, bool transform)
@@ -555,8 +600,8 @@ public sealed class CombatController
             if (!canRestore)
                 return;
 
-            if (forbidActionsApplied && bossModLease.TryReadAIFlag("ForbidActions", out var currentForbidden) && currentForbidden)
-                bossModLease.TryWriteAIFlag("ForbidActions", previousForbidActions);
+            if (forbidActionsApplied && bossModLease.TryReadActionsForbidden(out var currentForbidden) && currentForbidden)
+                bossModLease.TryWriteActionsForbidden(previousForbidActions);
         }
         catch (Exception)
         {
@@ -582,6 +627,8 @@ public sealed class CombatController
             forbidActionsAppliedAt = 0;
             rotationPresetName = null;
             transformationPresetName = null;
+            if (!bossModStarted)
+                preBossModAICaptured = false;
         }
     }
 
@@ -781,9 +828,18 @@ public sealed class CombatController
         manager = null;
         behaviour = null;
         masterSlot = null;
-        // Reborn 的开关是当前 AI 行为，不是持久配置项。
+        // Reborn 的开关是当前 AI 行为，不是持久配置项；7.5.8.16+ 将 /bmrai 委托拆至 BossMod.AI.AICommands._ai。
         if (!DService.Instance().Command.Commands.TryGetValue("/bmrai", out var command) ||
-            command.Handler.Target is not { } target || target.GetType().FullName != "BossMod.AI.AIManager" ||
+            command.Handler.Target is not { } target)
+            return false;
+        if (target.GetType().FullName == "BossMod.AI.AICommands")
+        {
+            var aiField = target.GetType().GetField("_ai", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+            if (aiField?.GetValue(target) is not { } aiManager)
+                return false;
+            target = aiManager;
+        }
+        if (target.GetType().FullName != "BossMod.AI.AIManager" ||
             target.GetType().GetField("Beh") is not { } behField ||
             behField.FieldType.FullName != "BossMod.AI.AIBehaviour")
             return false;
@@ -837,14 +893,19 @@ public sealed class CombatController
             if (activePresets.HasFunction != changePresets.HasFunction)
                 return activePresets.HasFunction ? "bossmod_ipc_unavailable:BossMod.Presets.SetActiveList"
                     : "bossmod_ipc_unavailable:BossMod.Presets.GetActiveList";
-            var values = config.InvokeFunc(["AIConfig", "ForbidActions"], false);
-            return values is { Count: 1 } && bool.TryParse(values[0], out _)
+            return CanReadAIFlag(config, "AllowActions") || CanReadAIFlag(config, "ForbidActions")
                 ? null : "bossmod_ipc_unavailable:BossMod.Configuration";
         }
         catch
         {
             return "bossmod_probe_failed";
         }
+    }
+
+    private static bool CanReadAIFlag(ICallGateSubscriber<List<string>, bool, List<string>> config, string fieldName)
+    {
+        var values = config.InvokeFunc(["AIConfig", fieldName], false);
+        return values is { Count: 1 } && bool.TryParse(values[0], out _);
     }
 
     public bool PrepareDeepDungeonOutput()

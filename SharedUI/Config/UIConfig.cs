@@ -23,6 +23,8 @@ public sealed class UIConfig
 
     public string LastReadChangelogSignature { get; set; } = string.Empty;
 
+    public HashSet<string> ReadChangelogVersions { get; set; } = new(StringComparer.Ordinal);
+
     public bool GuideCompleted { get; set; }
 
     public int GuideCompletedVersion { get; set; }
