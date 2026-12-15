@@ -91,6 +91,7 @@ internal sealed class LiquidGlassTheme : IDisposable
                 ? UIMotionMode.Reduced
                 : UIMotionMode.Full;
         }
+        renderer.TrimIdleCapture();
         if (GlassMotion.HasStates)
         {
             GlassMotion.Prune();

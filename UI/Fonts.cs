@@ -21,7 +21,31 @@ public static class Fonts
         new("game:TrumpGothic", "Trump Gothic")
     ];
 
+    private static readonly ushort[] StandardGlyphRanges =
+    [
+        0x0020, 0x024F,
+        0x2000, 0x27BF,
+        0x3000, 0x312F,
+        0x31F0, 0x33FF,
+        0x4E00, 0x9FFF,
+        0xFF00, 0xFFEF,
+        0xFFFD, 0xFFFD,
+        0
+    ];
+
+    private static readonly ushort[] KoreanGlyphRanges =
+    [
+        0x1100, 0x11FF,
+        0x3130, 0x318F,
+        0xA960, 0xA97F,
+        0xAC00, 0xD7AF,
+        0
+    ];
+
+    private static readonly ushort[] AsciiGlyphRanges = [0x0020, 0x007E, 0];
+
     private static readonly Dictionary<float, IFontHandle>            UIHandles            = [];
+    private static readonly Dictionary<float, IFontHandle>            AsciiHandles         = [];
     private static readonly ConditionalWeakTable<IFontHandle, object> ObservedFonts        = new();
     private static readonly object                                    ObservedFontsLock    = new();
     private static IReadOnlyList<KeyValuePair<string, string>>        InstalledFonts       = [];
@@ -29,11 +53,21 @@ public static class Fonts
     private static string                                             CurrentPath          = string.Empty;
     private static float                                              CurrentSize;
     private static int                                                CurrentFaceIndex;
+    private static bool                                               IncludeKoreanGlyphs;
     private static IFontHandle?                                       CachedDefaultFont;
     private static IFontAtlas?                                        UIAtlas;
     private static long                                               RevisionValue;
 
     public static long Revision => Interlocked.Read(ref RevisionValue);
+
+    public static void SetIncludeKoreanGlyphs(bool include)
+    {
+        if (IncludeKoreanGlyphs == include)
+            return;
+        IncludeKoreanGlyphs = include;
+        if (UIHandles.Count > 0)
+            Dispose();
+    }
 
     public static IFontHandle Observe(IFontHandle font)
     {
@@ -103,6 +137,7 @@ public static class Fonts
             CurrentPath          = string.Empty;
             CurrentSize          = 0;
             CurrentFaceIndex     = 0;
+            IncludeKoreanGlyphs  = false;
             CachedDefaultFont    = null;
         }
     }
@@ -185,12 +220,45 @@ public static class Fonts
         return Observe(manager.GetUIFont(scale));
     }
 
+    public static IFontHandle GetUIAsciiFont(float scale = 1f)
+    {
+        var manager = FontManager.Instance();
+        var path = manager.Config.FontFileName;
+        var baseSize = manager.GetActualFontSize(1f);
+        var faceIndex = manager.Config.FontFaceIndex;
+        if (CurrentPath != path || CurrentSize != baseSize || CurrentFaceIndex != faceIndex)
+        {
+            Dispose();
+            CurrentPath      = path;
+            CurrentSize      = baseSize;
+            CurrentFaceIndex = faceIndex;
+        }
+        var size = scale == 1f ? baseSize : manager.GetActualFontSize(scale);
+        if (!AsciiHandles.TryGetValue(size, out var font))
+        {
+            var isGameFont = TryGetGameFamily(path, out var family);
+            font = CreateFont(tk =>
+            {
+                tk.Font = isGameFont
+                    ? tk.AddGameGlyphs(new GameFontStyle(family, size), null, default)
+                    : File.Exists(path)
+                        ? tk.AddFontFromFile(path, new()
+                          {
+                              SizePx = size, PixelSnapH = true, FontNo = faceIndex, GlyphRanges = AsciiGlyphRanges
+                          })
+                        : tk.AddDalamudDefaultFont(size, AsciiGlyphRanges);
+            });
+            AsciiHandles.Add(size, font);
+        }
+        return font.Available ? Observe(font) : GetUIFont(1f);
+    }
+
     public static IFontHandle CreateGameFont
     (
         GameFontFamily family,
         float          size
     ) => CreateFont(size, tk => tk.AddGameGlyphs(new GameFontStyle(family, size), null, default),
-        2, [0x20, 0xFFEF, 0]);
+        2, StandardGlyphRanges, IncludeKoreanGlyphs);
 
     /// <summary>在本库独立图集中创建字体，重建工作由运行作用域在后台持有。</summary>
     public static IFontHandle CreateFont(Action<IFontAtlasBuildToolkitPreBuild> build) =>
@@ -205,17 +273,18 @@ public static class Fonts
     ) => CreateFont(size, tk => File.Exists(path)
         ? tk.AddFontFromFile(path, new()
           {
-              SizePx = size, PixelSnapH = true, FontNo = faceIndex, GlyphRanges = [0x20, 0xFFEF, 0]
+              SizePx = size, PixelSnapH = true, FontNo = faceIndex, GlyphRanges = StandardGlyphRanges
           })
-        : tk.AddDalamudDefaultFont(size, [0x20, 0xFFEF, 0]),
-        1, [0x1100, 0x11FF, 0x3130, 0x318F, 0xA960, 0xA97F, 0xAC00, 0xD7FF, 0]);
+        : tk.AddDalamudDefaultFont(size, StandardGlyphRanges),
+        1, IncludeKoreanGlyphs ? KoreanGlyphRanges : null, false);
 
     private static IFontHandle CreateFont
     (
         float                                           size,
         Func<IFontAtlasBuildToolkitPreBuild, ImFontPtr> build,
         int                                             fallbackFaceIndex,
-        ushort[]                                        fallbackRanges
+        ushort[]?                                       fallbackRanges,
+        bool                                            appendKoreanFallback
     ) =>
         CreateFont(tk =>
         {
@@ -228,13 +297,22 @@ public static class Fonts
             {
                 SizePx = size, MergeFont = font
             });
-            // 游戏字体缺少的中文及其他字符由随 Dalamud 分发的字体补齐。
-            // 文件字体补入韩文，保留所选字体的已有字形。
-            tk.AddDalamudAssetFont(DalamudAsset.NotoSansCjkRegular,
-                new()
-                {
-                    SizePx = size, MergeFont = font, FontNo = fallbackFaceIndex, GlyphRanges = fallbackRanges
-                });
+            if (fallbackRanges is not null)
+            {
+                tk.AddDalamudAssetFont(DalamudAsset.NotoSansCjkRegular,
+                    new()
+                    {
+                        SizePx = size, MergeFont = font, FontNo = fallbackFaceIndex, GlyphRanges = fallbackRanges
+                    });
+            }
+            if (appendKoreanFallback)
+            {
+                tk.AddDalamudAssetFont(DalamudAsset.NotoSansCjkRegular,
+                    new()
+                    {
+                        SizePx = size, MergeFont = font, FontNo = 1, GlyphRanges = KoreanGlyphRanges
+                    });
+            }
             tk.Font = font;
         });
 
@@ -254,6 +332,18 @@ public static class Fonts
             }
         }
         UIHandles.Clear();
+        foreach (var font in AsciiHandles.Values)
+        {
+            try
+            {
+                font.Dispose();
+            }
+            catch (Exception exception)
+            {
+                (errors ??= []).Add(exception);
+            }
+        }
+        AsciiHandles.Clear();
         CachedDefaultFont = null;
         if (errors is not null)
             throw new AggregateException("TreeTools 字体资源释放失败。", errors);

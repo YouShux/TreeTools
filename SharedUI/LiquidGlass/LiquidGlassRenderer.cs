@@ -236,6 +236,24 @@ internal sealed unsafe partial class LiquidGlassRenderer : IDisposable
         }
     }
 
+    internal void TrimIdleCapture()
+    {
+        if (disposed || captureTexture is null || queuedCallbacks > 0 || frame < 0)
+        {
+            return;
+        }
+
+        if (ImGui.GetFrameCount() - frame <= IDLE_CAPTURE_RELEASE_FRAMES)
+        {
+            return;
+        }
+
+        Release(ref captureSrv);
+        Release(ref captureTexture);
+        captureWidth  = 0;
+        captureHeight = 0;
+    }
+
     internal void Reset()
     {
         if (disposed)
@@ -911,6 +929,8 @@ internal sealed unsafe partial class LiquidGlassRenderer : IDisposable
     #region 常量
 
     private const int MAXIMUM_RETAINED_CALLBACKS = 512;
+
+    private const int IDLE_CAPTURE_RELEASE_FRAMES = 60;
 
     #endregion
 }

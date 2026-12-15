@@ -1,8 +1,6 @@
-using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using CsvHelper;
 using OmniToolbox.Data;
 
 var jsonOptions = new JsonSerializerOptions { WriteIndented = true, MaxDepth = 64 };
@@ -52,7 +50,7 @@ try
     })
     {
         cancellation.Token.ThrowIfCancellationRequested();
-        var name = kind + ".msgpack";
+        var name = kind + ".bin";
         var packagePath = Path.Combine(packageDirectory, name);
         object? expected = mode is "generate" or "verify" ? kind switch
         {
@@ -157,12 +155,7 @@ catch (Exception exception)
         string? generatedAtUTC = null;
         if (name.EndsWith(".csv", StringComparison.Ordinal))
         {
-            using var text = new StringReader(content);
-            using var csv = new CsvReader(text, CultureInfo.InvariantCulture);
-            if (!csv.Read())
-                throw new InvalidDataException($"CSV header is missing: {name}.");
-            csv.ReadHeader();
-            header = csv.HeaderRecord;
+            header = GameDataCSV.ReadHeader(content);
         }
         else if (name.EndsWith(".json", StringComparison.Ordinal))
         {
