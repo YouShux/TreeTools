@@ -85,13 +85,35 @@ public static partial class OmniControls
         using var disabled = (flags & ImGuiSelectableFlags.Disabled) != 0 ? ImRaii.Disabled() : null;
         var position = ImGui.GetCursorScreenPos();
         var text = DisplayLabel(label);
-        var availableWidth = MathF.Max(1f, ImGui.GetContentRegionAvail().X);
-        var width = size.X > 0f ? MathF.Min(size.X, availableWidth) : availableWidth;
+        var window = ImGuiP.GetCurrentWindowRead();
+        var rawAvailableWidth = ImGui.GetContentRegionAvail().X;
+        // 自动尺寸弹窗的首帧隐藏测量尚无内容宽度，先按文本自然宽度提交以防退化为 1px 竖条。
+        var isMeasuringAutoResize = (window.Flags & ImGuiWindowFlags.AlwaysAutoResize) != 0 &&
+                                    window.HiddenFramesCannotSkipItems > 0 &&
+                                    rawAvailableWidth <= 1f &&
+                                    ImGuiP.GetCurrentTable().IsNull;
+        var availableWidth = isMeasuringAutoResize
+            ? GetControlAvailableWidth(window)
+            : MathF.Max(1f, rawAvailableWidth);
         var padding = text.Length > 0 ? ImGui.GetStyle().FramePadding : Vector2.Zero;
+        float width;
         if (!wrapText)
         {
             padding.Y = 0f;
             width     = MathF.Ceiling(MathF.Max(1f, MathF.Max(size.X, OmniTextMeasurements.Measure(text).X + padding.X * 2f)));
+        }
+        else if (size.X > 0f)
+        {
+            width = MathF.Min(size.X, availableWidth);
+        }
+        else if (isMeasuringAutoResize)
+        {
+            var naturalWidth = MathF.Ceiling(MathF.Max(1f, OmniTextMeasurements.Measure(text).X + padding.X * 2f));
+            width = MathF.Min(naturalWidth, availableWidth);
+        }
+        else
+        {
+            width = availableWidth;
         }
         padding.X = MathF.Min(padding.X, MathF.Max(0f, (width - 1f) * 0.5f));
         var wrapWidth = wrapText ? MathF.Max(1f, width - padding.X * 2f) : 0f;
