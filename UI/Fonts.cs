@@ -42,10 +42,10 @@ public static class Fonts
         0
     ];
 
-    private static readonly ushort[] AsciiGlyphRanges = [0x0020, 0x007E, 0];
+    private static readonly ushort[] ASCIIGlyphRanges = [0x0020, 0x007E, 0];
 
     private static readonly Dictionary<float, IFontHandle>            UIHandles            = [];
-    private static readonly Dictionary<float, IFontHandle>            AsciiHandles         = [];
+    private static readonly Dictionary<float, IFontHandle>            ASCIIHandles         = [];
     private static readonly ConditionalWeakTable<IFontHandle, object> ObservedFonts        = new();
     private static readonly object                                    ObservedFontsLock    = new();
     private static IReadOnlyList<KeyValuePair<string, string>>        InstalledFonts       = [];
@@ -220,7 +220,7 @@ public static class Fonts
         return Observe(manager.GetUIFont(scale));
     }
 
-    public static IFontHandle GetUIAsciiFont(float scale = 1f)
+    public static IFontHandle GetUIASCIIFont(float scale = 1f)
     {
         var manager = FontManager.Instance();
         var path = manager.Config.FontFileName;
@@ -234,7 +234,7 @@ public static class Fonts
             CurrentFaceIndex = faceIndex;
         }
         var size = scale == 1f ? baseSize : manager.GetActualFontSize(scale);
-        if (!AsciiHandles.TryGetValue(size, out var font))
+        if (!ASCIIHandles.TryGetValue(size, out var font))
         {
             var isGameFont = TryGetGameFamily(path, out var family);
             font = CreateFont(tk =>
@@ -244,11 +244,11 @@ public static class Fonts
                     : File.Exists(path)
                         ? tk.AddFontFromFile(path, new()
                           {
-                              SizePx = size, PixelSnapH = true, FontNo = faceIndex, GlyphRanges = AsciiGlyphRanges
+                              SizePx = size, PixelSnapH = true, FontNo = faceIndex, GlyphRanges = ASCIIGlyphRanges
                           })
-                        : tk.AddDalamudDefaultFont(size, AsciiGlyphRanges);
+                        : tk.AddDalamudDefaultFont(size, ASCIIGlyphRanges);
             });
-            AsciiHandles.Add(size, font);
+            ASCIIHandles.Add(size, font);
         }
         return font.Available ? Observe(font) : GetUIFont(1f);
     }
@@ -332,7 +332,7 @@ public static class Fonts
             }
         }
         UIHandles.Clear();
-        foreach (var font in AsciiHandles.Values)
+        foreach (var font in ASCIIHandles.Values)
         {
             try
             {
@@ -343,7 +343,7 @@ public static class Fonts
                 (errors ??= []).Add(exception);
             }
         }
-        AsciiHandles.Clear();
+        ASCIIHandles.Clear();
         CachedDefaultFont = null;
         if (errors is not null)
             throw new AggregateException("TreeTools 字体资源释放失败。", errors);

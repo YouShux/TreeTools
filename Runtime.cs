@@ -43,9 +43,9 @@ public sealed partial class Runtime : IAsyncDisposable
         ?? throw new MissingMethodException("OmenTools.Interop.Game.Lumina.Searcher.LuminaSearchIndexCache", "Clear");
     private static readonly FieldInfo  CachedICUArgsField = typeof(StringFormatExtension).GetField("cachedICUArgs", BindingFlags.Static | BindingFlags.NonPublic)
         ?? throw new MissingFieldException(typeof(StringFormatExtension).FullName, "cachedICUArgs");
-    private static readonly FieldInfo  UldFileCacheField = typeof(AtkUldPartExtension).GetField("FileExistsCache", BindingFlags.Static | BindingFlags.NonPublic)
+    private static readonly FieldInfo  ULDFileCacheField = typeof(AtkUldPartExtension).GetField("FileExistsCache", BindingFlags.Static | BindingFlags.NonPublic)
         ?? throw new MissingFieldException(typeof(AtkUldPartExtension).FullName, "FileExistsCache");
-    private static readonly FieldInfo  UldThemePathField = typeof(AtkUldPartExtension).GetField("ThemeTexturePaths", BindingFlags.Static | BindingFlags.NonPublic)
+    private static readonly FieldInfo  ULDThemePathField = typeof(AtkUldPartExtension).GetField("ThemeTexturePaths", BindingFlags.Static | BindingFlags.NonPublic)
         ?? throw new MissingFieldException(typeof(AtkUldPartExtension).FullName, "ThemeTexturePaths");
     private readonly DService          state             = DService.Instance();
     private readonly object            lifecycleLock     = new();
@@ -251,8 +251,8 @@ public sealed partial class Runtime : IAsyncDisposable
             ULDPartResolver.ClearCache,
             () => CNWorldSheets.Clear(),
             LGBAssets.ResetCache,
-            () => (UldFileCacheField.GetValue(null) as System.Collections.IDictionary)?.Clear(),
-            () => (UldThemePathField.GetValue(null) as System.Collections.IDictionary)?.Clear(),
+            () => (ULDFileCacheField.GetValue(null) as System.Collections.IDictionary)?.Clear(),
+            () => (ULDThemePathField.GetValue(null) as System.Collections.IDictionary)?.Clear(),
             ClearCompSigCache,
             () => (CachedICUArgsField.GetValue(null) as System.Collections.IDictionary)?.Clear(),
             AtkEventManager.DrainDeferredFreesNow
