@@ -34,17 +34,17 @@ public static class GlassMotion
         var frame = ImGui.GetFrameCount();
         if (!States.TryGetValue(key, out var state) || frame - state.Frame > 1)
         {
-            state       = new State { Value = target, Frame = frame };
+            state       = new State { Current = target, Frame = frame };
             States[key] = state;
             return target;
         }
         if (state.Frame == frame)
         {
-            return state.Value;
+            return state.Current;
         }
-        if (MathF.Abs(state.Value - target) < 0.0001f && MathF.Abs(state.Velocity) < 0.0001f)
+        if (MathF.Abs(state.Current - target) < 0.0001f && MathF.Abs(state.Velocity) < 0.0001f)
         {
-            state.Value    = target;
+            state.Current  = target;
             state.Velocity = 0f;
         }
         else
@@ -54,22 +54,22 @@ public static class GlassMotion
             if (spring && Mode == UIMotionMode.Full)
             {
                 // 解析临界阻尼响应，低帧率下也不会数值发散。
-                var displacement = state.Value - target;
+                var displacement = state.Current - target;
                 var impulse = state.Velocity + speed * displacement;
                 var decay = MathF.Exp(-speed * dt);
-                state.Value    = target + (displacement + impulse * dt) * decay;
+                state.Current  = target + (displacement + impulse * dt) * decay;
                 state.Velocity = (state.Velocity - speed * impulse * dt) * decay;
             }
             else
             {
-                state.Value += (target - state.Value) * (1f - MathF.Exp(-speed * dt));
+                state.Current += (target - state.Current) * (1f - MathF.Exp(-speed * dt));
                 state.Velocity = 0f;
             }
         }
 
         state.Frame = frame;
         States[key] = state;
-        return state.Value;
+        return state.Current;
     }
 
     public static Vector4 ButtonFill(Vector4 normal)
@@ -117,11 +117,11 @@ public static class GlassMotion
         {
             if (States.TryGetValue(((ulong)id << 32) | 12, out var x))
             {
-                target.X = x.Value;
+                target.X = x.Current;
             }
             if (States.TryGetValue(((ulong)id << 32) | 13, out var y))
             {
-                target.Y = y.Value;
+                target.Y = y.Current;
             }
         }
         return new Vector2(Value(id, 12, target.X, 0.10f), Value(id, 13, target.Y, 0.10f));
@@ -167,7 +167,7 @@ public static class GlassMotion
 
     private struct State
     {
-        public float Value;
+        public float Current;
         public float Velocity;
         public int   Frame;
     }

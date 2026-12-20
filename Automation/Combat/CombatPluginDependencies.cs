@@ -1,7 +1,6 @@
 using Dalamud.Plugin;
 using OmenTools;
 using OmenTools.Dalamud;
-using OmenTools.OmenService;
 
 namespace TreeTools.Automation.Combat;
 
@@ -41,10 +40,20 @@ public static class CombatPluginDependencies
         plugins.Any(static plugin => plugin.IsLoaded &&
             string.Equals(plugin.InternalName, BossModIPC.INTERNAL_NAME, StringComparison.OrdinalIgnoreCase));
 
-    public static bool IsBossModRebornEnabled(IEnumerable<IExposedPlugin> plugins) =>
-        !IsOriginalBossModEnabled(plugins) &&
-        plugins.Any(static plugin => plugin.IsLoaded &&
-            string.Equals(plugin.InternalName, BossModIPC.REBORN_INTERNAL_NAME, StringComparison.OrdinalIgnoreCase));
+    public static bool IsBossModRebornEnabled(IEnumerable<IExposedPlugin> plugins)
+    {
+        var rebornEnabled = false;
+        foreach (var plugin in plugins)
+        {
+            if (!plugin.IsLoaded)
+                continue;
+            if (string.Equals(plugin.InternalName, BossModIPC.INTERNAL_NAME, StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (string.Equals(plugin.InternalName, BossModIPC.REBORN_INTERNAL_NAME, StringComparison.OrdinalIgnoreCase))
+                rebornEnabled = true;
+        }
+        return rebornEnabled;
+    }
 
     public static bool IsBossModRebornEnabled() =>
         IsBossModRebornEnabled(DService.Instance().PI.InstalledPlugins);

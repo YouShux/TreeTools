@@ -1,8 +1,5 @@
 using System.Diagnostics;
-using System.Linq;
-using System.Threading;
 using System.Threading.Channels;
-using System.Threading.Tasks;
 
 namespace TreeTools.Threading;
 
@@ -162,13 +159,8 @@ public partial class TaskHelper : IDisposable, IAsyncDisposable
     {
         foreach (var helper in helpers)
             helper.Dispose();
-        try
-        {
-            await Task.WhenAll(helpers.Select(static helper => helper.Completion)).ConfigureAwait(false);
-        }
-        catch
-        {
-        }
+        await Task.WhenAll(helpers.Select(static helper => helper.Completion))
+            .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         var errors = helpers.Select(static helper => helper.Completion.Exception).OfType<AggregateException>()
             .SelectMany(static exception => exception.InnerExceptions).ToList();
         var awaited = helpers.Select(static helper => helper.Completion.Id).ToHashSet();

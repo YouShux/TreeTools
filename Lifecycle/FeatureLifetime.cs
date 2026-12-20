@@ -1,6 +1,3 @@
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using TreeTools.Threading;
 
 namespace TreeTools.Lifecycle;
@@ -195,13 +192,7 @@ public sealed class FeatureLifetime : IDisposable, IAsyncDisposable
         lock (syncRoot)
             pending = [.. tasks];
 
-        try
-        {
-            await Task.WhenAll(pending).ConfigureAwait(false);
-        }
-        catch
-        {
-        }
+        await Task.WhenAll(pending).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
         foreach (var task in pending)
             ObserveCompletion(task);

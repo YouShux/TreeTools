@@ -1,9 +1,6 @@
-using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
-using System.Threading;
-using System.Threading.Tasks;
 using OmenTools.OmenService;
 using OmenTools.OmenService.Abstractions;
 using TreeTools.Lifecycle;
@@ -49,7 +46,7 @@ public sealed partial class Runtime
         var prepareAetherytes = services.Any(service => service.GetType() == typeof(AetheryteRecordManager));
         var prepareIPC = services.Any(service => service.GetType() == typeof(IPCManager));
         var prepareDataShare = services.SkipWhile(service => service.GetType() != typeof(AetheryteRecordManager))
-            .Any(service => service.GetType() == typeof(DataShareManager));
+            .Any(static service => service is DataShareManager);
         string[]? preparedDataShareTags = null;
         var startupCode = prepareAetherytes || prepareIPC ? Task.Run(() =>
         {
@@ -127,8 +124,9 @@ public sealed partial class Runtime
             {
                 await startup.ConfigureAwait(false);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                PluginLog.Debug(ex, "Ignoring startup failure during service shutdown.");
             }
         }
         List<Exception> errors = [];

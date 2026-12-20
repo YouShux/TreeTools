@@ -1,5 +1,5 @@
 using System.Buffers.Binary;
-using System.Threading;
+using OmenTools.Dalamud;
 using OmenTools.OmenService;
 
 namespace TreeTools;
@@ -36,7 +36,7 @@ public sealed class LootRollObserver : IDisposable
     public void Dispose()
     {
         if (Interlocked.Exchange(ref active, 0) != 0)
-            GamePacketManager.Instance().Unreg((GamePacketManager.PostReceivePacketDelegate)OnPacket);
+            GamePacketManager.Instance().Unreg(OnPacket);
     }
 
     private void OnPacket(int opcode, nint packet)
@@ -67,8 +67,9 @@ public sealed class LootRollObserver : IDisposable
             if (TryDecodePayload(op, data, opcodes, DateTimeOffset.UtcNow, out var notice) && IsSupported)
                 callback(notice);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            DLog.Debug("Failed to decode loot roll packet", ex);
         }
     }
 

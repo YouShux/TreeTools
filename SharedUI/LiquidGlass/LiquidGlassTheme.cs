@@ -65,7 +65,7 @@ internal sealed class LiquidGlassTheme : IDisposable
     {
         var maskOpacity = Math.Clamp(config.GlassMaskOpacity, 0f, 1f);
         var glassBorderEnabled = config.GlassBorderEnabled;
-        if (lastMaskOpacity != maskOpacity || lastGlassBorderEnabled != glassBorderEnabled)
+        if (!lastMaskOpacity.Equals(maskOpacity) || lastGlassBorderEnabled != glassBorderEnabled)
         {
             lastMaskOpacity        = maskOpacity;
             lastGlassBorderEnabled = glassBorderEnabled;

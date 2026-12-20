@@ -1,7 +1,6 @@
 using System.Buffers;
 using System.Text;
 using Dalamud.Interface.ImGuiSeStringRenderer;
-using Dalamud.Interface.Utility;
 using Lumina.Text.ReadOnly;
 
 namespace OmniToolbox.UI.Widgets;

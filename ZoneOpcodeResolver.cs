@@ -2,7 +2,6 @@ using System.Buffers.Binary;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using FFXIVClientStructs.FFXIV.Client.Network;
 using OmenTools;
 using OmenTools.Info.Game.Packets.Upstream;
@@ -19,16 +18,16 @@ public static unsafe class ZoneOpcodeResolver
     private static readonly Lazy<ResolverSnapshot> Snapshot = new(BuildSnapshot, LazyThreadSafetyMode.ExecutionAndPublication);
 
     /// <summary>下行分发跳表是否解析成功。</summary>
-    public static bool IsDownstreamReady => Snapshot.Value.IsDownstreamReady;
+    public static bool IsDownstreamReady => Snapshot.Value.DownstreamReady;
 
     /// <summary>当前进程解析摘要信息，用于日志诊断。</summary>
-    public static string DiagnosticSummary => Snapshot.Value.DiagnosticSummary;
+    public static string DiagnosticSummary => Snapshot.Value.Summary;
 
     /// <summary>战利品模块所需的下行操作码集合。</summary>
-    public static LootOpcodeSet Loot => Snapshot.Value.Loot;
+    public static LootOpcodeSet Loot => Snapshot.Value.LootOpcodes;
 
     /// <summary>事件系统（含九宫幻卡）所需的上下行操作码集合。</summary>
-    public static EventOpcodeSet Event => Snapshot.Value.Event;
+    public static EventOpcodeSet Event => Snapshot.Value.EventOpcodes;
 
     /// <summary>查询某个原生下行处理函数在当前客户端中对应的全部操作码。</summary>
     public static ImmutableArray<ushort> GetDownstreamOpcodes(nint handlerAddress)
@@ -122,7 +121,7 @@ public static unsafe class ZoneOpcodeResolver
             $"lootReady={loot.IsComplete}(item=0x{loot.LootItem:X},res=0x{loot.LootRollResult:X},msg=0x{loot.LootMessage:X},award=0x{loot.LootSlotAwarded:X},ac={loot.ActorControl.Length}) " +
             $"eventReady={evt.IsComplete}(trig=0x{evt.ClientTrigger:X},act2=0x{evt.EventAction2:X},act4=0x{evt.EventAction4:X},act8=0x{evt.EventAction8:X},finUp=0x{evt.EventFinishUp:X},start=0x{evt.EventStart:X},finDown=0x{evt.EventFinishDown:X},play={evt.EventPlay.Length},playN={evt.EventPlayN.Length},yield={evt.EventYield.Length},yieldStr=0x{evt.EventYieldString:X})";
 
-        return new ResolverSnapshot(true, true, imageBase, imageSize, textStart, textEnd, downstreamMap, loot, evt, summary);
+        return new ResolverSnapshot(true, true, textStart, textEnd, downstreamMap, loot, evt, summary);
     }
 
     private static LootOpcodeSet ResolveLootOpcodes(ImmutableDictionary<ulong, ImmutableArray<ushort>> map)
@@ -347,21 +346,17 @@ public static unsafe class ZoneOpcodeResolver
 
     private sealed record ResolverSnapshot(
         bool IsModuleValid,
-        bool IsDownstreamReady,
-        ulong ImageBase,
-        uint ImageSize,
+        bool DownstreamReady,
         ulong TextStart,
         ulong TextEnd,
         ImmutableDictionary<ulong, ImmutableArray<ushort>> DownstreamByHandler,
-        LootOpcodeSet Loot,
-        EventOpcodeSet Event,
-        string DiagnosticSummary)
+        LootOpcodeSet LootOpcodes,
+        EventOpcodeSet EventOpcodes,
+        string Summary)
     {
         public static ResolverSnapshot Failed(string reason) => new(
             false,
             false,
-            0,
-            0,
             0,
             0,
             ImmutableDictionary<ulong, ImmutableArray<ushort>>.Empty,
@@ -552,7 +547,7 @@ public static class ZoneOpcodeParser
                 continue;
 
             var disp = BinaryPrimitives.ReadInt32LittleEndian(functionBytes[(i + 3)..]);
-            var target = unchecked(functionVa + (ulong)i + 7UL + (ulong)(long)disp);
+            var target = unchecked(functionVa + (ulong)i + 7UL + (ulong)disp);
             if (target != imageBase)
                 continue;
 
@@ -595,11 +590,11 @@ public static class ZoneOpcodeParser
                     continue;
 
                 var rel = BinaryPrimitives.ReadInt32LittleEndian(functionBytes[(k + 2)..]);
-                defaultTarget = unchecked(functionVa + (ulong)k + 6UL + (ulong)(long)rel);
+                defaultTarget = unchecked(functionVa + (ulong)k + 6UL + (ulong)rel);
 
                 int cmpStart;
                 int cmpReg;
-                if (k >= 6 && functionBytes[k - 6] == 0x81 && functionBytes[k - 5] is >= 0xF8 and <= 0xFF)
+                if (k >= 6 && functionBytes[k - 6] == 0x81 && functionBytes[k - 5] >= 0xF8)
                 {
                     maxIndex = BinaryPrimitives.ReadUInt32LittleEndian(functionBytes[(k - 4)..]);
                     var hasRexB = k >= 7 && functionBytes[k - 7] == 0x41;
@@ -697,7 +692,7 @@ public static class ZoneOpcodeParser
         for (var i = 0; i < sw.CaseCount; i++)
         {
             var rva = BinaryPrimitives.ReadInt32LittleEndian(moduleBytes[(int)(jptOffset + (ulong)i * 4UL)..]);
-            var caseVa = unchecked(imageBase + (ulong)(long)rva);
+            var caseVa = unchecked(imageBase + (ulong)rva);
             if (caseVa == sw.DefaultTargetVa || caseVa <= sw.SwitchJumpVa || caseVa >= sw.DefaultTargetVa)
                 continue;
 
@@ -728,7 +723,7 @@ public static class ZoneOpcodeParser
                     if (b0 == 0xE8 && insnLen == 5)
                     {
                         var rel = BinaryPrimitives.ReadInt32LittleEndian(moduleBytes[(curOffset + 1)..]);
-                        var dst = unchecked(cur + 5UL + (ulong)(long)rel);
+                        var dst = unchecked(cur + 5UL + (ulong)rel);
                         if (dst >= textStartVa && dst < textEndVa)
                         {
                             caseCalls.Add(dst);
@@ -740,7 +735,7 @@ public static class ZoneOpcodeParser
                     else if (b0 == 0xE9 && insnLen == 5)
                     {
                         var rel = BinaryPrimitives.ReadInt32LittleEndian(moduleBytes[(curOffset + 1)..]);
-                        var dst = unchecked(cur + 5UL + (ulong)(long)rel);
+                        var dst = unchecked(cur + 5UL + (ulong)rel);
                         if (dst > sw.SwitchJumpVa && dst < sw.DefaultTargetVa)
                         {
                             worklist.Push(dst);
@@ -758,7 +753,7 @@ public static class ZoneOpcodeParser
                     else if (b0 == 0xEB && insnLen == 2)
                     {
                         var rel = (sbyte)moduleBytes[curOffset + 1];
-                        var dst = unchecked(cur + 2UL + (ulong)(long)rel);
+                        var dst = unchecked(cur + 2UL + (ulong)rel);
                         if (dst > sw.SwitchJumpVa && dst < sw.DefaultTargetVa)
                             worklist.Push(dst);
                         break;
@@ -766,14 +761,14 @@ public static class ZoneOpcodeParser
                     else if (b0 is >= 0x70 and <= 0x7F && insnLen == 2)
                     {
                         var rel = (sbyte)moduleBytes[curOffset + 1];
-                        var dst = unchecked(cur + 2UL + (ulong)(long)rel);
+                        var dst = unchecked(cur + 2UL + (ulong)rel);
                         if (dst > sw.SwitchJumpVa && dst < sw.DefaultTargetVa)
                             worklist.Push(dst);
                     }
                     else if (b0 == 0x0F && insnLen == 6 && moduleBytes[curOffset + 1] is >= 0x80 and <= 0x8F)
                     {
                         var rel = BinaryPrimitives.ReadInt32LittleEndian(moduleBytes[(curOffset + 2)..]);
-                        var dst = unchecked(cur + 6UL + (ulong)(long)rel);
+                        var dst = unchecked(cur + 6UL + (ulong)rel);
                         if (dst > sw.SwitchJumpVa && dst < sw.DefaultTargetVa)
                             worklist.Push(dst);
                     }
@@ -901,7 +896,7 @@ public static class ZoneOpcodeParser
                 if (b0 == 0xE9 && len == 5)
                 {
                     var rel = BinaryPrimitives.ReadInt32LittleEndian(moduleBytes[(off + 1)..]);
-                    next = unchecked(p + 5UL + (ulong)(long)rel);
+                    next = unchecked(p + 5UL + (ulong)rel);
                     break;
                 }
 

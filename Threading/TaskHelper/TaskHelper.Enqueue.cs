@@ -1,16 +1,10 @@
-using System.Threading;
-using System.Threading.Tasks;
-
 namespace TreeTools.Threading;
 
 public partial class TaskHelper
 {
     #region 同步
 
-    /// <summary>
-    ///     将任务封装对象加入队列
-    /// </summary>
-    /// <param name="weight">队列权重 (默认为 0)</param>
+    /// <summary>将任务封装对象加入队列。</summary>
     public void Enqueue
     (
         TaskHelperTask task,
@@ -21,17 +15,7 @@ public partial class TaskHelper
         EnqueueCore(() => task, weight);
     }
 
-    /// <summary>
-    ///     将同步任务加入队列
-    /// </summary>
-    /// <param name="task">
-    ///     返回 <c>true</c> 表示任务完成 <br />
-    ///     返回 <c>false</c> 表示任务未完成，将在下一帧继续执行
-    /// </param>
-    /// <param name="timeoutMS">
-    ///     超时时间 (毫秒) <br />
-    ///     默认为 0; 设置为 ≤ 0 以默认不超时
-    /// </param>
+    /// <summary>将同步任务加入队列，返回 true 表示完成、false 表示下一帧重试；timeoutMS 小于等于 0 时不超时。</summary>
     public void Enqueue
     (
         Func<bool>          task,
@@ -47,13 +31,7 @@ public partial class TaskHelper
         EnqueueCore(() => new(task, name, timeoutMS, timeoutBehaviour, exceptionBehaviour, timeoutAction, exceptionAction), weight);
     }
 
-    /// <summary>
-    ///     将一次性同步操作加入队列
-    /// </summary>
-    /// <param name="timeoutMS">
-    ///     超时时间 (毫秒) <br />
-    ///     默认为 0; 设置为 ≤ 0 以默认不超时
-    /// </param>
+    /// <summary>将一次性同步操作加入队列；timeoutMS 小于等于 0 时不超时。</summary>
     public void Enqueue
     (
         Action              task,
@@ -81,16 +59,7 @@ public partial class TaskHelper
             weight
         );
 
-    /// <summary>
-    ///     将可能返回 null 的同步任务加入队列
-    /// </summary>
-    /// <param name="task">
-    ///     返回 <c>true</c> 表示任务完成；<c>null</c> 与 <c>false</c> 均表示重试 <br />
-    /// </param>
-    /// <param name="timeoutMS">
-    ///     超时时间 (毫秒) <br />
-    ///     默认为 0; 设置为 ≤ 0 以默认不超时
-    /// </param>
+    /// <summary>将可能返回 null 的同步任务加入队列，true 完成、null/false 重试；timeoutMS 小于等于 0 时不超时。</summary>
     public void Enqueue
     (
         Func<bool?>         task,
@@ -108,17 +77,7 @@ public partial class TaskHelper
 
     #region 异步
 
-    /// <summary>
-    ///     将异步任务加入队列
-    /// </summary>
-    /// <param name="asyncTask">
-    ///     返回 <c>true</c> 表示任务完成 <br />
-    ///     返回 <c>false</c> 表示任务未完成，将在下一帧继续执行
-    /// </param>
-    /// <param name="timeoutMS">
-    ///     超时时间 (毫秒) <br />
-    ///     默认为 0; 设置为 ≤ 0 以默认不超时
-    /// </param>
+    /// <summary>将异步任务加入队列，返回 true 完成、false 下一帧重试；timeoutMS 小于等于 0 时不超时。</summary>
     public void EnqueueAsync
     (
         Func<CancellationToken, Task<bool>> asyncTask,
@@ -134,13 +93,7 @@ public partial class TaskHelper
         EnqueueCore(() => new(asyncTask, name, timeoutMS, timeoutBehaviour, exceptionBehaviour, timeoutAction, exceptionAction), weight);
     }
 
-    /// <summary>
-    ///     将不返回结果的异步任务加入队列
-    /// </summary>
-    /// <param name="timeoutMS">
-    ///     超时时间 (毫秒) <br />
-    ///     默认为 0; 设置为 ≤ 0 以默认不超时
-    /// </param>
+    /// <summary>将不返回结果的异步任务加入队列；timeoutMS 小于等于 0 时不超时。</summary>
     public void EnqueueAsync
     (
         Func<CancellationToken, Task> asyncTask,
@@ -168,16 +121,7 @@ public partial class TaskHelper
             weight
         );
 
-    /// <summary>
-    ///     将可能返回 null 的异步任务加入队列
-    /// </summary>
-    /// <param name="asyncTask">
-    ///     返回 <c>true</c> 表示任务完成；<c>null</c> 与 <c>false</c> 均表示重试 <br />
-    /// </param>
-    /// <param name="timeoutMS">
-    ///     超时时间 (毫秒) <br />
-    ///     默认为 0; 设置为 ≤ 0 以默认不超时
-    /// </param>
+    /// <summary>将可能返回 null 的异步任务加入队列，true 完成、null/false 重试；timeoutMS 小于等于 0 时不超时。</summary>
     public void EnqueueAsync
     (
         Func<CancellationToken, Task<bool?>> asyncTask,
@@ -191,17 +135,7 @@ public partial class TaskHelper
     ) =>
         EnqueueAsync(async ct => await asyncTask(ct) ?? false, name, timeoutMS, timeoutBehaviour, exceptionBehaviour, timeoutAction, exceptionAction, weight);
 
-    /// <summary>
-    ///     将不接受 CancellationToken 的异步任务加入队列
-    /// </summary>
-    /// <param name="asyncTask">
-    ///     返回 <c>true</c> 表示任务完成 <br />
-    ///     返回 <c>false</c> 表示任务未完成，将在下一帧继续执行
-    /// </param>
-    /// <param name="timeoutMS">
-    ///     超时时间 (毫秒) <br />
-    ///     默认为 0; 设置为 ≤ 0 以默认不超时
-    /// </param>
+    /// <summary>将不接受 CancellationToken 的异步任务加入队列，true 完成、false 下一帧重试；timeoutMS 小于等于 0 时不超时。</summary>
     public void EnqueueAsync
     (
         Func<Task<bool>>    asyncTask,
@@ -215,13 +149,7 @@ public partial class TaskHelper
     ) =>
         EnqueueAsync(_ => asyncTask(), name, timeoutMS, timeoutBehaviour, exceptionBehaviour, timeoutAction, exceptionAction, weight);
 
-    /// <summary>
-    ///     将不接受 CancellationToken 且不返回结果的异步任务加入队列
-    /// </summary>
-    /// <param name="timeoutMS">
-    ///     超时时间 (毫秒) <br />
-    ///     默认为 0; 设置为 ≤ 0 以默认不超时
-    /// </param>
+    /// <summary>将不接受 CancellationToken 且不返回结果的异步任务加入队列；timeoutMS 小于等于 0 时不超时。</summary>
     public void EnqueueAsync
     (
         Func<Task>          asyncTask,
@@ -251,11 +179,7 @@ public partial class TaskHelper
 
     #endregion
 
-    /// <summary>
-    ///     延迟执行下一个任务
-    /// </summary>
-    /// <param name="delayMS">延迟时间 (毫秒)</param>
-    /// <param name="uniqueName">任务名称后缀 (将显示为 "uniqueName (延迟 X 毫秒)")</param>
+    /// <summary>延迟执行下一个任务。</summary>
     public void DelayNext
     (
         int     delayMS,
@@ -273,10 +197,7 @@ public partial class TaskHelper
         );
     }
 
-    /// <summary>
-    ///     随机延迟执行下一个任务
-    /// </summary>
-    /// <param name="uniqueName">任务名称后缀 (将显示为 "uniqueName (延迟 X 毫秒)")</param>
+    /// <summary>随机延迟执行下一个任务。</summary>
     public void DelayNext
     (
         int     minDelayMS,

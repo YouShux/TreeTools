@@ -1,6 +1,3 @@
-using System.Threading;
-using System.Threading.Tasks;
-
 namespace TreeTools.Threading;
 
 /// <summary>由任务队列拥有的单项任务与退出信号。</summary>

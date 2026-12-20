@@ -1,6 +1,6 @@
 namespace OmniToolbox.UI.Theme;
 
-internal sealed unsafe partial class LiquidGlassRenderer
+internal sealed partial class LiquidGlassRenderer
 {
     private static readonly string ShaderSource = """
 cbuffer LiquidGlassCB : register(b0)

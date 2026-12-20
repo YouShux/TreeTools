@@ -1,6 +1,4 @@
-using System.IO;
 using System.Runtime.CompilerServices;
-using System.Threading;
 using Dalamud;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
@@ -71,8 +69,6 @@ public static class Fonts
 
     public static IFontHandle Observe(IFontHandle font)
     {
-        if (ObservedFonts.TryGetValue(font, out _))
-            return font;
         lock (ObservedFontsLock)
         {
             if (!ObservedFonts.TryGetValue(font, out _))
@@ -95,15 +91,27 @@ public static class Fonts
         var atlas = uiBuilder.CreateFontAtlas(FontAtlasAutoRebuildMode.Disable, debugName: "TreeTools");
         try
         {
-            atlas.RebuildRecommend += Rebuild;
-            lifetime.OnStopping(() => atlas.RebuildRecommend -= Rebuild);
+            AttachAtlas(atlas, lifetime);
             UIAtlas = atlas;
             return atlas;
         }
         catch
         {
-            atlas.RebuildRecommend -= Rebuild;
             atlas.Dispose();
+            throw;
+        }
+    }
+
+    private static void AttachAtlas(IFontAtlas atlas, FeatureLifetime lifetime)
+    {
+        atlas.RebuildRecommend += Rebuild;
+        try
+        {
+            lifetime.OnStopping(() => atlas.RebuildRecommend -= Rebuild);
+        }
+        catch
+        {
+            atlas.RebuildRecommend -= Rebuild;
             throw;
         }
 
@@ -194,16 +202,17 @@ public static class Fonts
         var path = manager.Config.FontFileName;
         var baseSize = manager.GetActualFontSize(1f);
         var faceIndex = manager.Config.FontFaceIndex;
-        if (CurrentPath != path || CurrentSize != baseSize || CurrentFaceIndex != faceIndex)
+        if (CurrentPath != path || !CurrentSize.Equals(baseSize) || CurrentFaceIndex != faceIndex)
         {
             Dispose();
             CurrentPath      = path;
             CurrentSize      = baseSize;
             CurrentFaceIndex = faceIndex;
         }
-        if (scale == 1f && CachedDefaultFont is { Available: true } cachedDefault)
+        var isDefaultScale = scale.Equals(1f);
+        if (isDefaultScale && CachedDefaultFont is { Available: true } cachedDefault)
             return cachedDefault;
-        var size = scale == 1f ? baseSize : manager.GetActualFontSize(scale);
+        var size = isDefaultScale ? baseSize : manager.GetActualFontSize(scale);
         if (!UIHandles.TryGetValue(size, out var font))
         {
             var isGameFont = TryGetGameFamily(path, out var family);
@@ -213,7 +222,7 @@ public static class Fonts
         if (font.Available)
         {
             var observed = Observe(font);
-            if (scale == 1f)
+            if (isDefaultScale)
                 CachedDefaultFont = observed;
             return observed;
         }
@@ -226,14 +235,14 @@ public static class Fonts
         var path = manager.Config.FontFileName;
         var baseSize = manager.GetActualFontSize(1f);
         var faceIndex = manager.Config.FontFaceIndex;
-        if (CurrentPath != path || CurrentSize != baseSize || CurrentFaceIndex != faceIndex)
+        if (CurrentPath != path || !CurrentSize.Equals(baseSize) || CurrentFaceIndex != faceIndex)
         {
             Dispose();
             CurrentPath      = path;
             CurrentSize      = baseSize;
             CurrentFaceIndex = faceIndex;
         }
-        var size = scale == 1f ? baseSize : manager.GetActualFontSize(scale);
+        var size = scale.Equals(1f) ? baseSize : manager.GetActualFontSize(scale);
         if (!ASCIIHandles.TryGetValue(size, out var font))
         {
             var isGameFont = TryGetGameFamily(path, out var family);
@@ -250,7 +259,7 @@ public static class Fonts
             });
             ASCIIHandles.Add(size, font);
         }
-        return font.Available ? Observe(font) : GetUIFont(1f);
+        return font.Available ? Observe(font) : GetUIFont();
     }
 
     public static IFontHandle CreateGameFont

@@ -135,7 +135,7 @@ public static class OmniRecordHistoryMenu
                 using var rowScope = interaction.BeginRow(rowID);
                 using var id = ImRaii.PushId(layout.IDs[index]);
                 ImGui.TableNextColumn();
-                if (ImGui.Selectable(layout.Labels[index], source.IsSelected(item)))
+                if (ImGui.Selectable(layout.ItemLabels[index], source.IsSelected(item)))
                     source.Select(item);
 
                 ImGui.TableNextColumn();
@@ -165,7 +165,7 @@ public static class OmniRecordHistoryMenu
 
         public string[] IDs { get; private set; } = [];
 
-        public string[] Labels { get; private set; } = [];
+        public string[] ItemLabels { get; private set; } = [];
 
         public Vector2 LabelSize { get; private set; }
 
@@ -182,7 +182,7 @@ public static class OmniRecordHistoryMenu
             if (source.Revision != 0 && revision == source.Revision && ReferenceEquals(sourceItems, items) &&
                 IDs.Length == items.Count &&
                 localization == OmniLoc.Revision && fontRevision == Fonts.Revision &&
-                font == currentFont && fontSize == currentSize && culture == currentCulture)
+                font == currentFont && fontSize.Equals(currentSize) && culture == currentCulture)
                 return;
 
             revision = source.Revision;
@@ -196,7 +196,7 @@ public static class OmniRecordHistoryMenu
             if (IDs.Length != items.Count)
             {
                 IDs = new string[items.Count];
-                Labels = new string[items.Count];
+                ItemLabels = new string[items.Count];
                 RowHeights = new float[items.Count];
             }
             LabelSize = Vector2.Zero;
@@ -206,14 +206,14 @@ public static class OmniRecordHistoryMenu
             {
                 var label = source.GetLabel(items[index]);
                 IDs[index] = source.GetID(items[index]);
-                Labels[index] = $"{label}##Record";
+                ItemLabels[index] = $"{label}##Record";
                 var size = OmniTextMeasurements.Measure(label);
                 LabelSize = Vector2.Max(LabelSize, size);
                 RowHeights[index] = MathF.Ceiling(MathF.Max(size.Y, ImGui.GetTextLineHeight()) +
                     ImGui.GetStyle().CellPadding.Y * 2f);
                 if (index == 0)
                     firstHeight = size.Y;
-                else if (size.Y != firstHeight)
+                else if (!size.Y.Equals(firstHeight))
                     UniformRowHeight = false;
             }
         }

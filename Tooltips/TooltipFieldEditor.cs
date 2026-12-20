@@ -132,7 +132,7 @@ public sealed class TooltipFieldEditor
             if (hasText)
                 AppendSeparator(builder, entry.Separator, entry.CustomSeparator);
 
-            builder.Append(entry.Text);
+            builder.Append(entry.Text.AsSpan());
             hasText = true;
         }
 
@@ -149,7 +149,7 @@ public sealed class TooltipFieldEditor
                 AppendSeparator(builder, bodySeparator, bodyCustomSeparator);
             }
 
-            builder.Append(CurrentBody);
+            builder.Append(CurrentBody.AsSpan());
             hasText = true;
         }
 
@@ -158,7 +158,7 @@ public sealed class TooltipFieldEditor
             if (hasText)
                 AppendSeparator(builder, entry.Separator, entry.CustomSeparator);
 
-            builder.Append(entry.Text);
+            builder.Append(entry.Text.AsSpan());
             hasText = true;
         }
     }
@@ -179,7 +179,7 @@ public sealed class TooltipFieldEditor
     {
         if (!customSeparator.IsEmpty)
         {
-            builder.Append(customSeparator);
+            builder.Append(customSeparator.AsSpan());
             return;
         }
 

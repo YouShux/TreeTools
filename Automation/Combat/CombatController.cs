@@ -22,6 +22,7 @@ public sealed class CombatController
     private uint rsrPriorityNameID;
     private ulong rsrTargetID;
     private bool bossModStarted;
+    private long nextBossModAIRequestTick;
     private bool preBossModAICaptured;
     private bool previousBossModAIEnabled;
     private int? previousBossModMasterSlot;
@@ -219,7 +220,16 @@ public sealed class CombatController
         switch (provider)
         {
             case CombatRotationProvider.PromeRotation:
-                if (rotation == provider && TryReadPromeRotationRunning(out var running) && running) return true;
+                if (TryReadPromeRotationRunning(out var running) && running)
+                {
+                    if (rotation == provider) return true;
+                    if (!outputCaptured)
+                    {
+                        rotation = provider;
+                        ChatManager.Instance().SendMessage("/pr autopull on");
+                        return true;
+                    }
+                }
                 if (rotation == null && !CanStartRotation(provider)) return false;
                 rotation = provider;
                 if (!TryInvokePromeRotation("PromeRotation.IPC.Start") ||
@@ -274,10 +284,13 @@ public sealed class CombatController
 
     private void StartBossMod(bool keepBossModAI = false)
     {
-        if (!bossModStarted && PluginDependencies.IsBossModRebornEnabled())
+        if (!PluginDependencies.IsBossModRebornEnabled())
+            return;
+
+        var hasManager = TryReadBossModAIManager(out var manager, out var behaviour, out var masterSlot);
+        var currentlyEnabled = hasManager && behaviour!.GetValue(manager) is not null;
+        if (!bossModStarted)
         {
-            var hasManager = TryReadBossModAIManager(out var manager, out var behaviour, out var masterSlot);
-            var currentlyEnabled = hasManager && behaviour!.GetValue(manager) is not null;
             if (preBossModAICaptured)
             {
                 previousBossModAIEnabled |= keepBossModAI;
@@ -289,22 +302,29 @@ public sealed class CombatController
                 previousBossModMasterSlot = currentlyEnabled && masterSlot is not null
                     ? (int?)masterSlot.GetValue(manager) : null;
             }
-            if (!currentlyEnabled)
+        }
+
+        if (!currentlyEnabled)
+        {
+            var now = Environment.TickCount64;
+            if (!bossModStarted || now >= nextBossModAIRequestTick)
             {
                 var outputPreset = outputCaptured ? bossModLease.GetActivePreset() : null;
                 outputClearedByAI = outputCaptured && outputPreset is not null &&
                                     (outputPreset == rotationPresetName || outputPreset == transformationPresetName);
-                ChatManager.Instance().SendMessage("/bmrai on");
+                SendBossModAICommand("/bmrai on");
+                nextBossModAIRequestTick = now + 500;
                 if (outputCaptured && outputPreset is not null &&
                     (outputPreset == rotationPresetName || outputPreset == transformationPresetName) &&
                     !bossModLease.TrySetActivePreset(outputPreset))
                     throw new InvalidOperationException("BossMod cleared the automation output preset during AI startup.");
                 outputClearedByAI = false;
             }
-            if (hasManager && masterSlot is not null && (int?)masterSlot.GetValue(manager) != 0)
-                masterSlot.SetValue(manager, 0);
-            bossModStarted = true;
         }
+
+        if (hasManager && masterSlot is not null && (int?)masterSlot.GetValue(manager) != 0)
+            masterSlot.SetValue(manager, 0);
+        bossModStarted = true;
     }
 
     public void Stop()
@@ -319,8 +339,9 @@ public sealed class CombatController
                 ownedOutputBeforeStop |= current is not null &&
                                          (current == rotationPresetName || current == transformationPresetName);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                DLog.Debug("Failed to read active BossMod preset", ex);
             }
         }
         bossModLease.RestoreMovement();
@@ -345,10 +366,11 @@ public sealed class CombatController
                 }
                 else
                 {
-                    ChatManager.Instance().SendMessage("/bmrai off");
+                    SendBossModAICommand("/bmrai off");
                 }
             }
             bossModStarted = false;
+            nextBossModAIRequestTick = 0;
             previousBossModAIEnabled = false;
             previousBossModMasterSlot = null;
         }
@@ -357,7 +379,7 @@ public sealed class CombatController
         // BMR 7.5.8.16+ 的 Presets.SetActive 会以 toggleAutomovement=true 自动开启 AI；还原旧预设后确保关回。
         if (shouldDisableBossModAI && IsPluginEnabled(BossModIPC.REBORN_INTERNAL_NAME) &&
             TryReadBossModAIEnabled(out var stillEnabled) && stillEnabled)
-            ChatManager.Instance().SendMessage("/bmrai off");
+            SendBossModAICommand("/bmrai off");
         if (!rotationStopped)
             throw new InvalidOperationException("The selected rotation plugin did not confirm that automation output stopped.");
     }
@@ -603,8 +625,9 @@ public sealed class CombatController
             if (forbidActionsApplied && bossModLease.TryReadActionsForbidden(out var currentForbidden) && currentForbidden)
                 bossModLease.TryWriteActionsForbidden(previousForbidActions);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            DLog.Debug("Failed to restore BossMod output state", ex);
         }
         finally
         {
@@ -641,8 +664,9 @@ public sealed class CombatController
             if (!outputPresetsVerified || MatchesOutputPreset(name, transform))
                 bossModLease.DeletePreset(name);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            DLog.Debug("Failed to delete temporary BossMod output preset", ex);
         }
     }
 
@@ -679,7 +703,7 @@ public sealed class CombatController
         if (TargetManager.Target?.GameObjectID != targetID)
         {
             TargetManager.Target = target;
-            if (TargetManager.Target?.GameObjectID != targetID) return false;
+            if (TargetManager.Target is not { } confirmed || confirmed.GameObjectID != targetID) return false;
         }
 
         rotation = CombatRotationProvider.RotationSolverReborn;
@@ -823,23 +847,34 @@ public sealed class CombatController
         return true;
     }
 
+    private static void SendBossModAICommand(string command)
+    {
+        if (!DService.Instance().Command.ProcessCommand(command))
+            ChatManager.Instance().SendMessage(command);
+    }
+
     private static bool TryReadBossModAIManager(out object? manager, out FieldInfo? behaviour, out FieldInfo? masterSlot)
     {
         manager = null;
         behaviour = null;
         masterSlot = null;
-        // Reborn 的开关是当前 AI 行为，不是持久配置项；7.5.8.16+ 将 /bmrai 委托拆至 BossMod.AI.AICommands._ai。
-        if (!DService.Instance().Command.Commands.TryGetValue("/bmrai", out var command) ||
-            command.Handler.Target is not { } target)
+        // Reborn 的开关是当前 AI 行为，不是持久配置项；不同分支的 /bmrai 委托可能落在 AIManager、AICommands 或 Plugin 闭包上。
+        if (!DService.Instance().Command.Commands.TryGetValue("/bmrai", out var command))
             return false;
-        if (target.GetType().FullName == "BossMod.AI.AICommands")
+        object? target = command.Handler.Target;
+        if (target?.GetType().FullName is "BossMod.AI.AICommands" or "BossMod.Plugin")
         {
             var aiField = target.GetType().GetField("_ai", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
-            if (aiField?.GetValue(target) is not { } aiManager)
-                return false;
-            target = aiManager;
+            target = aiField?.GetValue(target);
         }
-        if (target.GetType().FullName != "BossMod.AI.AIManager" ||
+        if (target?.GetType().FullName != "BossMod.AI.AIManager")
+        {
+            var assembly = command.Handler.Target?.GetType().Assembly ?? command.Handler.Method.DeclaringType?.Assembly;
+            var aiManagerType = assembly?.GetType("BossMod.AI.AIManager");
+            target = aiManagerType?.GetField("Instance", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(null);
+        }
+        if (target is null ||
+            target.GetType().FullName != "BossMod.AI.AIManager" ||
             target.GetType().GetField("Beh") is not { } behField ||
             behField.FieldType.FullName != "BossMod.AI.AIBehaviour")
             return false;

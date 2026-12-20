@@ -20,14 +20,14 @@ public static unsafe class OmniWindowPlacement
     }
 
     internal static Vector2 GetExpandedSize(string windowID, Vector2 defaultSize) =>
-        Config?.ExpandedWindowSizes?.TryGetValue(windowID, out var size) == true &&
+        Config?.ExpandedWindowSizes.TryGetValue(windowID, out var size) == true &&
         float.IsFinite(size.X) && size.X > 0f && float.IsFinite(size.Y) && size.Y > 0f
             ? size : defaultSize;
 
     internal static void SaveExpandedSize(string windowID, Vector2 size)
     {
         if (Config is not { } config) return;
-        (config.ExpandedWindowSizes ??= new(StringComparer.Ordinal))[windowID] = size;
+        config.ExpandedWindowSizes[windowID] = size;
         SaveConfig?.Invoke();
     }
 

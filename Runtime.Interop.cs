@@ -2,7 +2,6 @@ using System.Collections;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
@@ -58,7 +57,7 @@ internal class PluginInterfaceAdapter : DispatchProxy
                 addressType == typeof(nint) && ownerType == typeof(Assembly)))
             throw new MissingMethodException("The fixed interop provider contract is unavailable.");
         var proxy = Create<IDalamudPluginInterface, PluginInterfaceAdapter>();
-        var instance = (PluginInterfaceAdapter)proxy;
+        var instance = (PluginInterfaceAdapter)(object)proxy;
         instance.source          = source;
         instance.interopProvider = new InteropProvider(
             source.GetService(typeof(IGameInteropProvider)) as IGameInteropProvider
@@ -72,7 +71,7 @@ internal class PluginInterfaceAdapter : DispatchProxy
 
     public static void DisposeHooks(IDalamudPluginInterface pluginInterface)
     {
-        if (pluginInterface is PluginInterfaceAdapter adapter)
+        if ((object)pluginInterface is PluginInterfaceAdapter adapter)
             adapter.interopProvider.Dispose();
     }
 
@@ -414,8 +413,6 @@ internal class PluginInterfaceAdapter : DispatchProxy
         private readonly List<ChildEntry> children = [];
         private nint                      handle   = masterHandle;
 
-        public nint TargetAddress => targetAddress;
-        public nint BaseTrampoline => baseTrampoline;
         public StubSlot EntrySlot => entrySlot;
 
         public nint CompactAndGetHeadTarget()

@@ -86,8 +86,14 @@ public sealed partial class Runtime : IAsyncDisposable
         lifetime.Track(expansionStartup);
     }
 
-    internal static Runtime Current => Volatile.Read(ref current)
-        ?? throw new InvalidOperationException("TreeTools Runtime has not been prepared.");
+    internal static Runtime Current
+    {
+        get
+        {
+            lock (CurrentLock)
+                return current ?? throw new InvalidOperationException("TreeTools Runtime has not been prepared.");
+        }
+    }
 
     internal IFramework Framework { get; }
     internal IPluginLog PluginLog { get; }
@@ -169,11 +175,7 @@ public sealed partial class Runtime : IAsyncDisposable
             var fontAtlas = UI.Fonts.Initialize(PluginInterface.UiBuilder, lifetime);
             try
             {
-                lifetime.AddAsync(() => ReleaseAsync<Action>(
-                [
-                    UI.Fonts.Shutdown,
-                    fontAtlas.Dispose
-                ], static action => action()));
+                RegisterFontAtlasDisposal(lifetime, fontAtlas);
             }
             catch
             {
@@ -185,6 +187,17 @@ public sealed partial class Runtime : IAsyncDisposable
         }, cancellationToken).ConfigureAwait(false);
         Set(nameof(DService.IsInitialized), true);
     }
+
+    private static void RegisterFontAtlasDisposal
+    (
+        Lifecycle.FeatureLifetime                            lifetime,
+        Dalamud.Interface.ManagedFontAtlas.IFontAtlas        fontAtlas
+    ) =>
+        lifetime.AddAsync(() => ReleaseAsync<Action>(
+        [
+            UI.Fonts.Shutdown,
+            fontAtlas.Dispose
+        ], static action => action()));
 
     public ValueTask DisposeAsync()
     {
@@ -240,7 +253,7 @@ public sealed partial class Runtime : IAsyncDisposable
             () => Set(nameof(DService.IsInitialized), false),
             () => Set(nameof(DService.IsDisposed), true)
         ], static action => action()));
-        lifetime.AddAsync(() => ReleaseAsync<Action>(
+        lifetime.AddAsync(() => ReleaseAsync(
         [
             () => Invoke(ResetServices, state),
             () => Throttler.Shared.Clear(),
@@ -295,8 +308,8 @@ public sealed partial class Runtime : IAsyncDisposable
         Set(nameof(DService.ObjectTable), CreateWrapper("OmenTools.Dalamud.Services.Game.Object.ObjectTable"));
         Set(nameof(DService.AetheryteList), CreateWrapper("OmenTools.Dalamud.Services.Game.UI.AetheryteList"));
         var services = Get<Dictionary<Type, IOmenDalamudService>>("OmenDalamudServices");
-        services[typeof(IObjectTable)]   = (IOmenDalamudService)state.ObjectTable;
-        services[typeof(IAetheryteList)] = (IOmenDalamudService)state.AetheryteList;
+        services[typeof(IObjectTable)]   = state.ObjectTable;
+        services[typeof(IAetheryteList)] = state.AetheryteList;
         if (!expansionPrepared)
         {
             expansionPrepared = true;

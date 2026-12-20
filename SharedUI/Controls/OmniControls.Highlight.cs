@@ -1,6 +1,6 @@
 using Dalamud.Interface.Textures.TextureWraps;
-using Dalamud.Utility;
 using OmenTools;
+using OmenTools.Dalamud;
 using OmniToolbox.UI.Widgets;
 
 namespace OmniToolbox.UI.Controls;
@@ -125,8 +125,9 @@ public static partial class OmniControls
             {
                 texture?.Dispose();
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                DLog.Debug($"Failed to dispose control highlight texture: {ex.Message}");
             }
             finally
             {
@@ -150,8 +151,9 @@ public static partial class OmniControls
         {
             texture.Dispose();
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            DLog.Debug($"Failed to release control highlight texture: {ex.Message}");
         }
         finally
         {
@@ -170,8 +172,33 @@ public static partial class OmniControls
         HighlightRetryAfter = 0;
     }
 
-    private readonly record struct HighlightKey(int WidthQ, int HeightQ, int RadiusQ, int AlphaQ,
-        ImDrawListFlags Flags, float CurveTolerance, float CircleError);
+    private readonly struct HighlightKey(
+        int widthQ,
+        int heightQ,
+        int radiusQ,
+        int alphaQ,
+        ImDrawListFlags flags,
+        float curveTolerance,
+        float circleError) : IEquatable<HighlightKey>
+    {
+        internal int WidthQ { get; } = widthQ;
+        internal int HeightQ { get; } = heightQ;
+        internal int RadiusQ { get; } = radiusQ;
+        internal int AlphaQ { get; } = alphaQ;
+        internal ImDrawListFlags Flags { get; } = flags;
+        private readonly float curveTolerance = curveTolerance;
+        private readonly float circleError = circleError;
+
+        public bool Equals(HighlightKey other) =>
+            WidthQ == other.WidthQ && HeightQ == other.HeightQ && RadiusQ == other.RadiusQ &&
+            AlphaQ == other.AlphaQ && Flags == other.Flags &&
+            curveTolerance.Equals(other.curveTolerance) && circleError.Equals(other.circleError);
+
+        public override bool Equals(object? obj) => obj is HighlightKey other && Equals(other);
+
+        public override int GetHashCode() =>
+            HashCode.Combine(WidthQ, HeightQ, RadiusQ, AlphaQ, Flags, curveTolerance, circleError);
+    }
 
     private sealed class HighlightSlot
     {

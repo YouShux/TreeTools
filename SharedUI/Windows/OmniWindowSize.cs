@@ -65,7 +65,7 @@ public sealed class OmniWindowSize
 
         var scale = OmniTheme.ScaleValue;
         var workArea = Vector2.Max(Vector2.One, OmniWindowPlacement.GetWorkArea(windowID).Size);
-        restoring = scale != lastScale || workArea != lastWorkArea;
+        restoring = !scale.Equals(lastScale) || workArea != lastWorkArea;
         lastScale = scale;
         lastWorkArea = workArea;
 

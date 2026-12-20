@@ -153,7 +153,7 @@ internal struct OmniStyleScope : IDisposable
         CachedColors[i++] = Pack(tokens.Primary);
         CachedColors[i++] = Pack(tokens.Primary);
         CachedColors[i++] = Pack(tokens.Primary with { W = 0.54f });
-        CachedColors[i++] = Pack(tokens.Surface);
+        CachedColors[i] = Pack(tokens.Surface);
 
         var windowPadding = OmniTheme.Scale(tokens.WindowPadding);
         CachedWindowPadding   = new Vector2(MathF.Ceiling(windowPadding.X), MathF.Ceiling(windowPadding.Y));

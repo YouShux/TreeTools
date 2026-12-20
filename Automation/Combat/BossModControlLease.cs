@@ -1,6 +1,6 @@
 using Dalamud.Plugin.Ipc;
 using OmenTools;
-using OmenTools.OmenService;
+using OmenTools.Dalamud;
 
 namespace TreeTools.Automation.Combat;
 
@@ -182,8 +182,9 @@ public sealed class BossModControlLease
             if (onlyIfOwned ? current == AppliedMovementPaused : current != PreviousMovementPaused)
                 PauseMovementSubscriber.InvokeFunc(PreviousMovementPaused);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            DLog.Debug("Failed to restore BossMod movement pause state", ex);
         }
         finally
         {
@@ -288,8 +289,9 @@ public sealed class BossModControlLease
                     ClearActivePresetSubscriber.InvokeFunc();
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            DLog.Debug("Failed to restore BossMod preset state", ex);
         }
         finally
         {

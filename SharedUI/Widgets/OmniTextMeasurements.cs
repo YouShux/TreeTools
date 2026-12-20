@@ -1,4 +1,3 @@
-using Dalamud.Interface;
 using TreeTools.UI;
 
 namespace OmniToolbox.UI.Widgets;
@@ -20,7 +19,7 @@ public static class OmniTextMeasurements
         var fontSize = ImGui.GetFontSize();
         if (!hideTextAfterDoubleHash && wrapWidth < 0f)
         {
-            if (DefaultFontHandle != fontHandle || DefaultFontSize != fontSize)
+            if (DefaultFontHandle != fontHandle || !DefaultFontSize.Equals(fontSize))
             {
                 DefaultFontHandle = fontHandle;
                 DefaultFontSize   = fontSize;
@@ -28,7 +27,7 @@ public static class OmniTextMeasurements
             }
             if (DefaultSizes.TryGetValue(text, out var defaultSize))
                 return defaultSize;
-            defaultSize = ImGui.CalcTextSize(text, false, -1f);
+            defaultSize = ImGui.CalcTextSize(text);
             if (DefaultSizes.Count >= MAX_ENTRIES)
                 DefaultSizes.Clear();
             DefaultSizes.Add(text, defaultSize);
@@ -99,7 +98,34 @@ public static class OmniTextMeasurements
         Order.Enqueue(key);
     }
 
-    private readonly record struct Key(nint Font, float Size, string Text, float WrapWidth, bool HideID, bool ExplicitSize, bool UnicodeWrap);
+    private readonly struct Key(
+        nint font,
+        float size,
+        string text,
+        float wrapWidth,
+        bool hideID,
+        bool explicitSize,
+        bool unicodeWrap) : IEquatable<Key>
+    {
+        private readonly nint font = font;
+        private readonly float size = size;
+        private readonly string text = text;
+        private readonly float wrapWidth = wrapWidth;
+        private readonly bool hideID = hideID;
+        private readonly bool explicitSize = explicitSize;
+        private readonly bool unicodeWrap = unicodeWrap;
+
+        public bool Equals(Key other) =>
+            font == other.font && size.Equals(other.size) &&
+            string.Equals(text, other.text, StringComparison.Ordinal) &&
+            wrapWidth.Equals(other.wrapWidth) && hideID == other.hideID &&
+            explicitSize == other.explicitSize && unicodeWrap == other.unicodeWrap;
+
+        public override bool Equals(object? obj) => obj is Key other && Equals(other);
+
+        public override int GetHashCode() =>
+            HashCode.Combine(font, size, text, wrapWidth, hideID, explicitSize, unicodeWrap);
+    }
 
     #region 常量
 

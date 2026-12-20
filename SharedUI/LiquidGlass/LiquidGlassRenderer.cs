@@ -338,11 +338,11 @@ internal sealed unsafe partial class LiquidGlassRenderer : IDisposable
                 batch.Renderer.RenderPrimitive(batch.Primitive, batch.Frame);
             }
         }
-        catch (Exception exception)
+        catch (Exception)
         {
             if (batch is not null)
             {
-                batch.Renderer.MarkRenderFailure(exception);
+                batch.Renderer.MarkRenderFailure();
             }
         }
         finally
@@ -492,11 +492,11 @@ internal sealed unsafe partial class LiquidGlassRenderer : IDisposable
             context->OMSetDepthStencilState(depthStencilState, 0);
             context->OMSetBlendState(blendState, null, uint.MaxValue);
 
-            var constantBuffer = this.constantBuffer;
-            var sampler = this.sampler;
+            var cb = constantBuffer;
+            var samplerState = sampler;
             var backdrop = captureSrv;
-            context->PSSetConstantBuffers(0, 1, &constantBuffer);
-            context->PSSetSamplers(0, 1, &sampler);
+            context->PSSetConstantBuffers(0, 1, &cb);
+            context->PSSetSamplers(0, 1, &samplerState);
             context->PSSetShaderResources(0, 1, &backdrop);
 
             D3D11_MAPPED_SUBRESOURCE mapped;
@@ -551,7 +551,7 @@ internal sealed unsafe partial class LiquidGlassRenderer : IDisposable
         }
     }
 
-    private void MarkRenderFailure(Exception exception)
+    private void MarkRenderFailure()
     {
         if (renderFailed)
         {
@@ -778,9 +778,8 @@ internal sealed unsafe partial class LiquidGlassRenderer : IDisposable
                 var message = errors is null
                     ? $"D3DCompile failed with HRESULT 0x{hr:X8}."
                     : Marshal.PtrToStringAnsi(
-                          (nint)errors->GetBufferPointer(),
-                          (int)errors->GetBufferSize())
-                      ?? $"D3DCompile failed with HRESULT 0x{hr:X8}.";
+                        (nint)errors->GetBufferPointer(),
+                        (int)errors->GetBufferSize());
                 Release(ref errors);
                 Release(ref code);
                 throw new InvalidOperationException(message.Trim());

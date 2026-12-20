@@ -9,7 +9,7 @@ internal static class OmniTextTextureBudget
     private static int BuildFrame = -1;
     private static int Builds;
 
-    internal static unsafe uint GetWindowOwner() => ImGuiP.GetCurrentWindowRead().RootWindow.ID;
+    internal static uint GetWindowOwner() => ImGuiP.GetCurrentWindowRead().RootWindow.ID;
 
     internal static bool TryReserve(uint owner, long size, int frame)
     {
@@ -34,13 +34,13 @@ internal static class OmniTextTextureBudget
             window = new();
             Windows.Add(owner, window);
         }
-        if (window.BuildFrame != frame)
+        if (window.LastBuildFrame != frame)
         {
-            window.BuildFrame = frame;
-            window.Builds = 0;
+            window.LastBuildFrame = frame;
+            window.BuildCount = 0;
         }
         if (window.Bytes + size > MAX_WINDOW_BYTES || window.Textures >= MAX_WINDOW_TEXTURES ||
-            window.Builds >= MAX_WINDOW_BUILDS_PER_FRAME)
+            window.BuildCount >= MAX_WINDOW_BUILDS_PER_FRAME)
         {
             return false;
         }
@@ -48,7 +48,7 @@ internal static class OmniTextTextureBudget
         TotalBytes += size;
         window.Textures++;
         TotalTextures++;
-        window.Builds++;
+        window.BuildCount++;
         Builds++;
         return true;
     }
@@ -60,7 +60,7 @@ internal static class OmniTextTextureBudget
         TotalBytes -= size;
         window.Textures--;
         TotalTextures--;
-        if (window.Textures == 0 && window.BuildFrame != BuildFrame)
+        if (window.Textures == 0 && window.LastBuildFrame != BuildFrame)
             Windows.Remove(owner);
     }
 
@@ -78,8 +78,8 @@ internal static class OmniTextTextureBudget
     {
         internal long Bytes;
         internal int Textures;
-        internal int BuildFrame = -1;
-        internal int Builds;
+        internal int LastBuildFrame = -1;
+        internal int BuildCount;
     }
 
     #region 常量

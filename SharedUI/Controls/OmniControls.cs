@@ -3,7 +3,6 @@ using Dalamud.Interface;
 using Dalamud.Interface.ImGuiSeStringRenderer;
 using Dalamud.Utility;
 using Lumina.Text.ReadOnly;
-using OmenTools.ImGuiOm;
 using OmenTools.OmenService;
 using OmniToolbox.Collections;
 using OmniToolbox.UI.Theme;
@@ -480,7 +479,7 @@ public static partial class OmniControls
         }
 
         var now = ImGui.GetTime();
-        if (FavoriteEffectsDrawnAt == now)
+        if (FavoriteEffectsDrawnAt.Equals(now))
         {
             return;
         }
@@ -1545,7 +1544,7 @@ public static partial class OmniControls
             OmniTheme.Color(color),
             text, wrapWidth);
 
-    public static unsafe void DrawTableGroupTitle(string title)
+    public static void DrawTableGroupTitle(string title)
     {
         ImGui.TableSetColumnIndex(0);
         var table = ImGuiP.GetCurrentTable();
@@ -1698,7 +1697,7 @@ public static partial class OmniControls
         var fontSize = ImGui.GetFontSize() * ICON_GLYPH_SCALE;
         var revision = Fonts.Revision;
         if (CachedHelpIconText is null || CachedHelpIconFont != fontHandle ||
-            CachedHelpIconFontSize != fontSize || CachedHelpIconRevision != revision)
+            !CachedHelpIconFontSize.Equals(fontSize) || CachedHelpIconRevision != revision)
         {
             CachedHelpIconText     = GetIconText(FontAwesomeIcon.InfoCircle);
             CachedHelpIconFont     = fontHandle;
@@ -1985,7 +1984,7 @@ public static partial class OmniControls
         }
         var pos = ImGui.GetCursorScreenPos();
         var usesMaterial = OmniTheme.UsesMaterial;
-        var clicked = false;
+        bool clicked;
         if (usesMaterial)
         {
             using var colors = ControlScope.PushColor(ImGuiCol.Text, Vector4.Zero)
@@ -2528,7 +2527,7 @@ public static partial class OmniControls
         return metrics;
     }
 
-    private static unsafe void DrawInlineIcon
+    private static void DrawInlineIcon
     (
         FontAwesomeIcon icon,
         float           lineTop,
@@ -2629,7 +2628,7 @@ public static partial class OmniControls
     ) =>
         OmniTextMeasurements.MeasureAtSize(icon, UiBuilder.IconFont, ImGui.GetFontSize() * glyphScale, -1f);
 
-    public static unsafe void DrawIconGlyph
+    public static void DrawIconGlyph
     (
         FontAwesomeIcon icon,
         Vector2         center,
