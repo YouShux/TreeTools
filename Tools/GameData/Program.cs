@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -13,12 +14,19 @@ Console.CancelKeyPress += (_, args) =>
 try
 {
     if (args.Length < 1 || args[0] is not ("generate" or "verify" or "export") || args.Length % 2 != 1)
-        throw new ArgumentException("Usage: generate --data-directory <Data> --output-directory <packages>; verify --data-directory <Data> --package-directory <packages>; export --package-directory <packages> --output-directory <exports>.");
+        throw new ArgumentException("Usage: generate --data-directory <Data> --output-directory <packages> [--compression-level smallest|optimal|fastest]; verify --data-directory <Data> --package-directory <packages>; export --package-directory <packages> --output-directory <exports>.");
     var options = new Dictionary<string, string>(StringComparer.Ordinal);
     for (var index = 1; index < args.Length; index += 2)
-        if (!options.TryAdd(args[index], Path.GetFullPath(args[index + 1])))
+        if (!options.TryAdd(args[index], args[index] == "--compression-level" ? args[index + 1] : Path.GetFullPath(args[index + 1])))
             throw new ArgumentException($"Repeated option: {args[index]}.");
     var mode = args[0];
+    var compressionLevel = options.GetValueOrDefault("--compression-level", "smallest").ToLowerInvariant() switch
+    {
+        "smallest" => CompressionLevel.SmallestSize,
+        "optimal" => CompressionLevel.Optimal,
+        "fastest" => CompressionLevel.Fastest,
+        var value => throw new ArgumentException($"Unsupported compression level: {value}.")
+    };
     var outputDirectory = options.GetValueOrDefault("--output-directory", string.Empty);
     if (mode is "generate" or "export" && outputDirectory.Length == 0)
         throw new ArgumentException("Output directory is required.");
@@ -65,10 +73,10 @@ try
         {
             bytes = expected switch
             {
-                ItemCatalogData data => GameDataPackageCodec.Serialize(data, cancellation.Token),
-                WikiItemData data => GameDataPackageCodec.Serialize(data, cancellation.Token),
-                DungeonSourceData data => GameDataPackageCodec.Serialize(data, cancellation.Token),
-                QuestTurnInData data => GameDataPackageCodec.Serialize(data, cancellation.Token),
+                ItemCatalogData data => GameDataPackageCodec.Serialize(data, cancellation.Token, compressionLevel),
+                WikiItemData data => GameDataPackageCodec.Serialize(data, cancellation.Token, compressionLevel),
+                DungeonSourceData data => GameDataPackageCodec.Serialize(data, cancellation.Token, compressionLevel),
+                QuestTurnInData data => GameDataPackageCodec.Serialize(data, cancellation.Token, compressionLevel),
                 _ => throw new InvalidDataException("Missing runtime package content.")
             };
             packageIndex.Packages.Add(kind, new()
