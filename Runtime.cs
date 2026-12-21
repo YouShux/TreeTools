@@ -191,7 +191,7 @@ public sealed partial class Runtime : IAsyncDisposable
     private static void RegisterFontAtlasDisposal
     (
         Lifecycle.FeatureLifetime                            lifetime,
-        Dalamud.Interface.ManagedFontAtlas.IFontAtlas        fontAtlas
+        global::Dalamud.Interface.ManagedFontAtlas.IFontAtlas fontAtlas
     ) =>
         lifetime.AddAsync(() => ReleaseAsync<Action>(
         [

@@ -225,8 +225,8 @@ public sealed partial class Runtime
             identity = CaptureIdentity();
             Staging = new(GameState.Instance(), MovementManager.Instance())
             {
-                HouseApartmentTemplate = service.HouseApartmentTemplate,
-                HouseEstateTemplate = service.HouseEstateTemplate,
+                HouseApartmentFormatter = service.HouseApartmentFormatter,
+                HouseEstateFormatter = service.HouseEstateFormatter,
                 HouseSharedName = service.HouseSharedName,
                 HouseFreeCompanyName = service.HouseFreeCompanyName,
                 HousePersonalName = service.HousePersonalName

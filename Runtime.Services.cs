@@ -1,8 +1,10 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
+using OmenTools.Dalamud;
 using OmenTools.OmenService;
 using OmenTools.OmenService.Abstractions;
+using TreeTools.Dalamud;
 using TreeTools.Lifecycle;
 using TreeTools.Threading;
 
@@ -105,6 +107,12 @@ public sealed partial class Runtime
                         ?? throw new InvalidOperationException("Data share metadata preparation did not complete."));
                 else
                     InitializeService(service);
+                if (service is IPCManager)
+                {
+                    // IPCManager 只扫描 OmenTools 程序集，在此复用其注册表托管 TreeTools 的 vnavmeshIPC。
+                    IPCAttributeRegistry.RegStaticIPCs(typeof(vnavmeshIPC));
+                    lifetime.Add(static () => IPCAttributeRegistry.UnregStaticIPCs(typeof(vnavmeshIPC)));
+                }
                 ServiceInitialized.SetValue(service, true);
             }
         }, cancellationToken);
