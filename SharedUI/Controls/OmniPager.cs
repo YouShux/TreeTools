@@ -85,8 +85,9 @@ public static class OmniPager
         for (var index = 0; index < PageTokens.Count; index++)
         {
             var token = PageTokens[index];
-            tokenSizes[index] = token.Value < 0 ? OmniTextMeasurements.Measure(token.Label)
-                : OmniControls.CompactButtonSize(token.Label, 0f, 24f) with { Y = rowHeight };
+            tokenSizes[index] = token.Value < 0
+                ? OmniTextMeasurements.Measure(token.Label)
+                : new Vector2(MathF.Max(rowHeight, OmniControls.CompactButtonSize(token.Label, 0f, 14f).X), rowHeight);
             totalWidth += tokenSizes[index].X;
             totalWidth += spacing;
         }

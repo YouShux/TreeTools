@@ -109,9 +109,8 @@ public sealed partial class Runtime
                     InitializeService(service);
                 if (service is IPCManager)
                 {
-                    // IPCManager 只扫描 OmenTools 程序集，在此复用其注册表托管 TreeTools 的 vnavmeshIPC。
-                    IPCAttributeRegistry.RegStaticIPCs(typeof(vnavmeshIPC));
-                    lifetime.Add(static () => IPCAttributeRegistry.UnregStaticIPCs(typeof(vnavmeshIPC)));
+                    // NavexIPC 由 OmenTools 的 IPCManager 自动注册；此处仅托管自研路径跟随器与计划句柄清理。
+                    lifetime.Add(NavexNavigation.Shutdown);
                 }
                 ServiceInitialized.SetValue(service, true);
             }

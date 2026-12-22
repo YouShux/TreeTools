@@ -1299,13 +1299,19 @@ public static partial class OmniControls
     public static Vector2 CompactButtonSize
     (
         string label,
-        float  minimumWidth = 64f,
+        float  minimumWidth = -1f,
         float  horizontalPadding = 16f
-    ) =>
-        new(
-            MathF.Ceiling(MathF.Max(OmniTheme.Scale(minimumWidth), OmniTextMeasurements.Measure(DisplayLabel(label)).X +
-                MathF.Max(OmniTheme.Scale(horizontalPadding), ImGui.GetStyle().FramePadding.X * 2f))),
+    )
+    {
+        var pad = MathF.Max(OmniTheme.Scale(horizontalPadding), ImGui.GetStyle().FramePadding.X * 2f);
+        var textWidth = OmniTextMeasurements.Measure(DisplayLabel(label)).X;
+        var minWidth = minimumWidth < 0f
+            ? OmniTextMeasurements.Measure("国国国国").X + pad
+            : OmniTheme.Scale(minimumWidth);
+        return new(
+            MathF.Ceiling(MathF.Max(minWidth, textWidth + pad)),
             MathF.Ceiling(MathF.Max(OmniTheme.SmallButtonSize().Y, ImGui.GetFrameHeight())));
+    }
 
     public static bool StepButton
     (
