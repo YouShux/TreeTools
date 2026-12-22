@@ -19,6 +19,8 @@ public static partial class OmniControls
     private static Vector2                         HelpTooltipSourcePosition;
     private static int                             HelpTooltipFrame          = -1;
     private static int                             HelpTooltipIndex;
+
+    public static bool SuppressTooltips { get; set; }
     private static readonly Dictionary<FontAwesomeIcon, string> IconTexts = [];
     private static readonly Dictionary<(string ID, FontAwesomeIcon Icon), string> IconButtonIDs = [];
     private static readonly Dictionary<string, string> DisplayLabels = new(StringComparer.Ordinal);
@@ -1405,11 +1407,14 @@ public static partial class OmniControls
         ImGui.PopStyleColor();
     }
 
-    public static void PreviewImageIcon(string url)
+    public static Action<string>? PreviewImageClicked { get; set; }
+
+    public static void PreviewImageIcon(string url, Action? onClick = null, string? referenceText = null)
     {
         var lineTop = ImGui.GetItemRectMin().Y;
         var lineHeight = ImGui.GetItemRectSize().Y;
         ImGui.SameLine(0f, OmniTheme.Scale(5f));
+        var hovered = false;
         DrawInlineIcon(
             FontAwesomeIcon.Image,
             lineTop,
@@ -1418,28 +1423,27 @@ public static partial class OmniControls
             {
                 W = 0.70f
             },
-            OmniTheme.Scale(1.5f));
-        if (!ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            referenceText: referenceText);
+        hovered = ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled);
+        if (!hovered)
         {
             return;
         }
 
-        using var tooltipScope = BeginHelpTooltip();
-        if (!tooltipScope.IsVisible)
-            return;
-        if (!ImageHelper.Instance().TryGetImage(url, out var texture))
+        ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        using (var tooltipScope = BeginHelpTooltip())
         {
-            ImGui.TextDisabled($"{OmniLoc.Get("ItemSearch.Price.Loading")}...");
-            return;
+            if (tooltipScope.IsVisible)
+                TextWrapped(OmniLoc.Get("Screenshot.Preview.ClickHint"));
         }
 
-        var availableSize = OmniWindowPlacement.GetWorkArea().Size - OmniTheme.Scale(new Vector2(48f));
-        var scale = MathF.Min(
-            1f,
-            MathF.Min(
-                MathF.Min(OmniTheme.Scale(720f), availableSize.X) / texture.Size.X,
-                MathF.Min(OmniTheme.Scale(540f), availableSize.Y) / texture.Size.Y));
-        ImGui.Image(texture.Handle, texture.Size * MathF.Max(0.01f, scale));
+        if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+        {
+            if (onClick is not null)
+                onClick();
+            else
+                PreviewImageClicked?.Invoke(url);
+        }
     }
 
     public static void DrawWindowBackground
@@ -2429,6 +2433,9 @@ public static partial class OmniControls
         float width = 0f
     )
     {
+        if (SuppressTooltips)
+            return new HelpTooltipScope(default, false, Suppressed: true);
+
         var sourceID = tooltipSourceID ?? GlassMotion.CurrentItemID;
         var sourcePosition = ImGui.GetItemRectMin();
         var frame = ImGui.GetFrameCount();
@@ -3135,11 +3142,14 @@ public static partial class OmniControls
     (
         TooltipStyleScope Style,
         bool         IsVisible,
-        IDisposable? TextWrap = null
+        IDisposable? TextWrap = null,
+        bool         Suppressed = false
     ) : IDisposable
     {
         public void Dispose()
         {
+            if (Suppressed)
+                return;
             TextWrap?.Dispose();
             ImGui.End();
             Style.Dispose();

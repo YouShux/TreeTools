@@ -169,6 +169,13 @@ public static partial class OmniControls
         Math.Clamp((int)(ImGui.GetContentRegionAvail().X /
             MathF.Max(1f, minimumWidth + ImGui.GetStyle().CellPadding.X * 2f)), 1, maximumColumns);
 
+    public static void VerticalGap(float targetGap)
+    {
+        var spacingY = ImGui.GetStyle().ItemSpacing.Y;
+        if (targetGap > spacingY)
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + (targetGap - spacingY));
+    }
+
     public static void NextTableField
     (
         string label,
