@@ -1,6 +1,4 @@
-using System.Drawing;
 using Dalamud.Interface;
-using OmenTools.Extensions;
 using OmniToolbox.UI.Controls;
 using OmniToolbox.UI.Theme;
 using OmniToolbox.UI.Widgets;
@@ -132,9 +130,10 @@ public sealed class OmniRecordWindow
             .Push(ImGuiStyleVar.ItemSpacing, new Vector2(5f, 4f) * scale)
             .Push(ImGuiStyleVar.WindowRounding, 8f * scale)
             .Push(ImGuiStyleVar.WindowBorderSize, OmniTheme.BorderThickness() * fontScale);
-        using var colors = ImRaii.PushColor(ImGuiCol.WindowBg, new Vector4(0.045f, 0.047f, 0.052f, settings.Opacity))
-            .Push(ImGuiCol.Border, KnownColor.LightSlateGray.ToVector4() with { W = 0.42f })
-            .Push(ImGuiCol.TableHeaderBg, new Vector4(1f, 1f, 1f, 0.035f));
+        var tokens = OmniTheme.Tokens;
+        using var colors = ImRaii.PushColor(ImGuiCol.WindowBg, tokens.Background with { W = settings.Opacity })
+            .Push(ImGuiCol.Border, tokens.Border)
+            .Push(ImGuiCol.TableHeaderBg, OmniTheme.HeaderBackground with { W = MathF.Min(settings.Opacity, 0.85f) });
         try
         {
             if (ImGui.Begin($"{title}{windowID}", flags))

@@ -35,11 +35,25 @@ public static class NavexNavigation
     public static bool IsFlightReady =>
         NavexIPC.IsFlightReady;
 
+    public static bool IsFlightSupported =>
+        NavexIPC.IsFlightSupported;
+
     public static float GroundProgress =>
         NavexIPC.GroundProgress;
 
     public static float FlightProgress =>
         NavexIPC.FlightProgress;
+
+    public static bool IsReadyFor(bool requireFlight)
+    {
+        if (NavexIPC.IsReady)
+            return true;
+
+        if (!requireFlight || !NavexIPC.IsFlightSupported)
+            return NavexIPC.IsGroundReady;
+
+        return NavexIPC.IsFlightReady;
+    }
 
     public static bool ReloadNav() =>
         NavexIPC.Reload();
@@ -448,7 +462,7 @@ public struct NavexReadyWaiter
         reloadAttempted = false;
     }
 
-    public NavexReadyState Poll(long nowMs, out float progress)
+    public NavexReadyState Poll(long nowMs, out float progress, bool requireFlight = false)
     {
         progress = -1f;
         if (!NavexNavigation.IsPluginEnabled())
@@ -457,7 +471,8 @@ public struct NavexReadyWaiter
             return NavexReadyState.Unavailable;
         }
 
-        if (NavexNavigation.IsNavReady)
+        var needFlight = requireFlight && NavexNavigation.IsFlightSupported;
+        if (NavexNavigation.IsReadyFor(needFlight))
         {
             Reset();
             return NavexReadyState.Ready;
@@ -468,19 +483,39 @@ public struct NavexReadyWaiter
 
         var gp = NavexNavigation.GroundProgress;
         var fp = NavexNavigation.FlightProgress;
-        if (gp is >= 0f and <= 1f && fp is >= 0f and <= 1f)
-            progress = (gp + fp) * 0.5f;
-        else if (fp is >= 0f and <= 1f)
-            progress = fp;
+        if (needFlight)
+        {
+            if (gp is >= 0f and <= 1f && fp is >= 0f and <= 1f)
+                progress = (gp + fp) * 0.5f;
+            else if (fp is >= 0f and <= 1f)
+                progress = fp;
+            else if (gp is >= 0f and <= 1f)
+                progress = gp;
+        }
         else if (gp is >= 0f and <= 1f)
+        {
             progress = gp;
+        }
 
-        if (NavexNavigation.IsNavBuilding || progress is >= 0f and < 1f)
+        if (NavexNavigation.IsNavBuilding)
         {
             idleStartedAt = 0;
             return nowMs - waitStartedAt > BUILDING_TIMEOUT_MS
                 ? NavexReadyState.Unavailable
                 : NavexReadyState.Waiting;
+        }
+
+        // 地面已就绪但飞行网格未自动构建时，短暂等待后放行地面寻路，避免永远卡在加载提示。
+        if (needFlight && NavexNavigation.IsGroundReady)
+        {
+            if (idleStartedAt == 0)
+                idleStartedAt = nowMs;
+            if (nowMs - idleStartedAt >= RELOAD_TRIGGER_DELAY_MS)
+            {
+                Reset();
+                return NavexReadyState.Ready;
+            }
+            return NavexReadyState.Waiting;
         }
 
         if (idleStartedAt == 0)
