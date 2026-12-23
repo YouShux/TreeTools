@@ -58,6 +58,9 @@ public static class NavexNavigation
     public static bool ReloadNav() =>
         NavexIPC.Reload();
 
+    public static bool IsCustomPathRunning =>
+        WaypointFollower.IsRunning;
+
     public static bool IsPathfindRunning
     {
         get
@@ -235,6 +238,37 @@ public static class NavexNavigation
     ) =>
         StartNavexMove(pos, fly, range);
 
+    public static bool CreateMovePlan
+    (
+        Vector3 from,
+        Vector3 to,
+        bool    fly,
+        float   range
+    )
+    {
+        WaypointFollower.Stop();
+        ReleaseTrackedMovePlan(stopNavex: false);
+
+        var mode = fly ? NavexIPC.PlanMode.Hybrid : NavexIPC.PlanMode.Ground;
+        var planID = NavexIPC.CreatePlan(from, to, mode, MathF.Max(0f, range));
+        if (planID == 0UL)
+            return false;
+
+        lock (SyncRoot)
+            activeMovePlanID = planID;
+
+        return true;
+    }
+
+    public static bool ExecuteActiveMovePlan()
+    {
+        ulong trackedID;
+        lock (SyncRoot)
+            trackedID = activeMovePlanID;
+
+        return trackedID != 0UL && NavexIPC.ExecutePlan(trackedID);
+    }
+
     public static Task<List<Vector3>>? PathfindCancelable
     (
         Vector3           from,
@@ -369,7 +403,7 @@ public static class NavexNavigation
     private static NavexIPC.PlanState GetActiveMoveState() =>
         GetActiveMovePlanInfo().State;
 
-    private static NavexIPC.PlanInfo GetActiveMovePlanInfo()
+    public static NavexIPC.PlanInfo GetActiveMovePlanInfo()
     {
         var currentID = NavexIPC.CurrentPlanID;
         ulong trackedID;

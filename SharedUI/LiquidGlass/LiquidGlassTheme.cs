@@ -37,7 +37,7 @@ internal sealed class LiquidGlassTheme : IDisposable
     {
         this.config = config;
         renderer    = new LiquidGlassRenderer(DService.Instance().PI);
-        if (config.LiquidGlassEnabled)
+        if (config.LiquidGlassEnabled && config.Theme == UITheme.LiquidGlass)
         {
             renderer.Prewarm();
         }

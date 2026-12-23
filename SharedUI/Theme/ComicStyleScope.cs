@@ -2,7 +2,7 @@ using OmniToolbox.Config;
 
 namespace OmniToolbox.UI.Theme;
 
-internal struct OmniStyleScope : IDisposable
+public struct OmniStyleScope : IDisposable
 {
     private static readonly ImGuiCol[] ColorTargets =
     [
