@@ -89,7 +89,9 @@ public static unsafe class OmniWindowPlacement
             return;
 
         var size = window.IsNull ? Vector2.One : window.Size;
-        if (!window.IsNull && (window.Flags & ImGuiWindowFlags.AlwaysAutoResize) != 0)
+        if (!window.IsNull &&
+            (window.Flags & ImGuiWindowFlags.AlwaysAutoResize) != 0 &&
+            !window.Viewport.IsNull)
             size = ImGuiP.CalcWindowNextAutoFitSize(window);
         var nextWindow = new ImGuiContextPtr(ImGui.GetCurrentContext()).NextWindowData;
         if ((nextWindow.Flags & ImGuiNextWindowDataFlags.HasSize) != 0 &&

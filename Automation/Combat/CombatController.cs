@@ -763,12 +763,12 @@ public sealed class CombatController
     public static string? GetRsrDutyOverridesFailure()
     {
         var pi = DService.Instance().PI;
-        const string autoDuty = "RotationSolverReborn.AutodutyChangeOperatingModeWithOverrides";
-        const string mode = "RotationSolverReborn.ChangeOperatingModeWithOverrides";
-        if (!pi.GetIpcSubscriber<byte, int, byte, byte, byte, byte, object>(autoDuty).HasAction)
-            return $"rotation_ipc_unavailable:{autoDuty}";
-        if (!pi.GetIpcSubscriber<byte, byte, byte, byte, byte, object>(mode).HasAction)
-            return $"rotation_ipc_unavailable:{mode}";
+        const string AUTO_DUTY = "RotationSolverReborn.AutodutyChangeOperatingModeWithOverrides";
+        const string MODE = "RotationSolverReborn.ChangeOperatingModeWithOverrides";
+        if (!pi.GetIpcSubscriber<byte, int, byte, byte, byte, byte, object>(AUTO_DUTY).HasAction)
+            return $"rotation_ipc_unavailable:{AUTO_DUTY}";
+        if (!pi.GetIpcSubscriber<byte, byte, byte, byte, byte, object>(MODE).HasAction)
+            return $"rotation_ipc_unavailable:{MODE}";
         return null;
     }
 
@@ -853,36 +853,55 @@ public sealed class CombatController
             ChatManager.Instance().SendMessage(command);
     }
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, FieldInfo?> BossModAiFields = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Assembly, FieldInfo?> BossModInstanceFields = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, (FieldInfo? Behaviour, FieldInfo? MasterSlot)> BossModManagerFields = new();
+
     private static bool TryReadBossModAIManager(out object? manager, out FieldInfo? behaviour, out FieldInfo? masterSlot)
     {
-        manager = null;
-        behaviour = null;
+        manager    = null;
+        behaviour  = null;
         masterSlot = null;
         // Reborn 的开关是当前 AI 行为，不是持久配置项；不同分支的 /bmrai 委托可能落在 AIManager、AICommands 或 Plugin 闭包上。
         if (!DService.Instance().Command.Commands.TryGetValue("/bmrai", out var command))
             return false;
-        object? target = command.Handler.Target;
-        if (target?.GetType().FullName is "BossMod.AI.AICommands" or "BossMod.Plugin")
+        var target = command.Handler.Target;
+        if (target?.GetType() is { FullName: "BossMod.AI.AICommands" or "BossMod.Plugin" } ownerType)
         {
-            var aiField = target.GetType().GetField("_ai", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+            var aiField = BossModAiFields.GetOrAdd(
+                ownerType,
+                static type => type.GetField("_ai", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public));
             target = aiField?.GetValue(target);
         }
         if (target?.GetType().FullName != "BossMod.AI.AIManager")
         {
             var assembly = command.Handler.Target?.GetType().Assembly ?? command.Handler.Method.DeclaringType?.Assembly;
-            var aiManagerType = assembly?.GetType("BossMod.AI.AIManager");
-            target = aiManagerType?.GetField("Instance", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(null);
+            if (assembly is not null)
+            {
+                var instanceField = BossModInstanceFields.GetOrAdd(
+                    assembly,
+                    static asm => asm.GetType("BossMod.AI.AIManager")
+                        ?.GetField("Instance", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic));
+                target = instanceField?.GetValue(null);
+            }
         }
-        if (target is null ||
-            target.GetType().FullName != "BossMod.AI.AIManager" ||
-            target.GetType().GetField("Beh") is not { } behField ||
-            behField.FieldType.FullName != "BossMod.AI.AIBehaviour")
+        if (target is null || target.GetType() is not { FullName: "BossMod.AI.AIManager" } managerType)
             return false;
-        manager = target;
-        behaviour = behField;
-        var slotField = target.GetType().GetField("MasterSlot");
-        if (slotField?.FieldType == typeof(int))
-            masterSlot = slotField;
+        var fields = BossModManagerFields.GetOrAdd(managerType, static type =>
+        {
+            var beh = type.GetField("Beh");
+            if (beh?.FieldType.FullName != "BossMod.AI.AIBehaviour")
+                beh = null;
+            var slot = type.GetField("MasterSlot");
+            if (slot?.FieldType != typeof(int))
+                slot = null;
+            return (beh, slot);
+        });
+        if (fields.Behaviour is null)
+            return false;
+        manager    = target;
+        behaviour  = fields.Behaviour;
+        masterSlot = fields.MasterSlot;
         return true;
     }
 

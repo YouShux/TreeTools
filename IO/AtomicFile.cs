@@ -91,20 +91,29 @@ public static class AtomicFile
     private static string CreateTempPath(string path) =>
         $"{path}.{Guid.NewGuid():N}.tmp";
 
-    private static void TryDelete(string path)
+    public static bool TryDelete
+    (
+        string? path,
+        bool    skipReparsePoints = false
+    )
     {
+        if (string.IsNullOrWhiteSpace(path))
+            return true;
+
         try
         {
-            if (File.Exists(path))
+            if (!File.Exists(path) ||
+                skipReparsePoints && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
             {
-                File.Delete(path);
+                return true;
             }
+
+            File.Delete(path);
+            return true;
         }
-        catch (IOException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-        }
-        catch (UnauthorizedAccessException)
-        {
+            return false;
         }
     }
 }

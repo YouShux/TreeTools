@@ -11,7 +11,7 @@ public static unsafe class CabinetInterop
 {
     public const uint BaseCabinetRowCount = 1048;
 
-    private const NativeCabinet.CabinetState AdditionalItemsUnavailableState = (NativeCabinet.CabinetState)3;
+    private const NativeCabinet.CabinetState ADDITIONAL_ITEMS_UNAVAILABLE_STATE = (NativeCabinet.CabinetState)3;
 
     public static ExpandedCabinet* GetCabinet()
     {
@@ -27,7 +27,7 @@ public static unsafe class CabinetInterop
 
     public static bool IsAdditionalResolved(ExpandedCabinet* cabinet) =>
         cabinet is not null &&
-        cabinet->AdditionalItemsState is NativeCabinet.CabinetState.Loaded or AdditionalItemsUnavailableState;
+        cabinet->AdditionalItemsState is NativeCabinet.CabinetState.Loaded or ADDITIONAL_ITEMS_UNAVAILABLE_STATE;
 
     public static bool IsFullyLoaded(ExpandedCabinet* cabinet) =>
         IsBaseLoaded(cabinet) && IsAdditionalLoaded(cabinet);

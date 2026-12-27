@@ -35,7 +35,8 @@ internal sealed unsafe class StatusTooltipAdapter
         getStatusTooltipTextHook = interopProvider.HookFromAddress<ExpandedAgentHUD.Delegates.GetStatusTooltipText>(
             address,
             GetStatusTooltipTextDetour);
-        getStatusTooltipTextHook.Enable();
+        registry.AvailabilityChanged += SyncHookState;
+        SyncHookState(registry.HasHandlers);
     }
 
     public void Dispose()
@@ -44,9 +45,26 @@ internal sealed unsafe class StatusTooltipAdapter
             return;
 
         disposed = true;
+        registry.AvailabilityChanged -= SyncHookState;
         getStatusTooltipTextHook?.Dispose();
         getStatusTooltipTextHook = null;
         ClearFallbackCache();
+    }
+
+    private void SyncHookState(bool hasHandlers)
+    {
+        if (disposed || getStatusTooltipTextHook is not { } hook)
+            return;
+
+        if (hasHandlers)
+        {
+            if (!hook.IsEnabled)
+                hook.Enable();
+        }
+        else if (hook.IsEnabled)
+        {
+            hook.Disable();
+        }
     }
 
     private CStringPointer GetStatusTooltipTextDetour

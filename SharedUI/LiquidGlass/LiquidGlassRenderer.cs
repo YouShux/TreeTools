@@ -5,9 +5,6 @@ using OmniToolbox.Config;
 using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
 
-// 泛型指针引用的 COM 释放方法保留原始 IL，其余渲染逻辑按项目配置保护。
-[assembly: System.Reflection.Obfuscation(Feature = "rule: (-all) where (class) (namespace=OmniToolbox.UI.Theme; types=LiquidGlassRenderer) (methods=Release)")]
-
 namespace OmniToolbox.UI.Theme;
 
 internal sealed unsafe partial class LiquidGlassRenderer : IDisposable

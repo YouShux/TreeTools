@@ -784,6 +784,7 @@ public static partial class OmniControls
         using var stylesScope = styles;
         using var colorsScope = colors;
         var changed = ImGui.InputTextWithHint(id, hint, ref value, maxLength);
+        SyncTextInputIMEState();
         EndNativeControl(frame);
         return changed;
     }
@@ -828,6 +829,7 @@ public static partial class OmniControls
         using var stylesScope = styles;
         using var colorsScope = colors;
         var changed = ImGui.InputText(id, ref value, maxLength, flags);
+        SyncTextInputIMEState();
         EndNativeControl(frame);
         return changed;
     }
@@ -854,6 +856,7 @@ public static partial class OmniControls
             .Push(ImGuiCol.FrameBgActive, Vector4.Zero)
             .Push(ImGuiCol.Border, Vector4.Zero);
         var changed = ImGui.InputTextMultiline(id, ref value, maxLength, frame.Size, flags);
+        SyncTextInputIMEState();
         EndNativeControl(frame);
         return changed;
     }
@@ -3115,6 +3118,7 @@ public static partial class OmniControls
     internal static void ClearDisplayCaches()
     {
         OmniListInteraction.Clear();
+        ClearIMEState();
         ClearControlHighlights();
         GlassMotion.Clear();
         OmniTextTextureBudget.Clear();

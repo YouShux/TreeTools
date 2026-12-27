@@ -176,6 +176,14 @@ public static partial class OmniControls
             ImGui.SetCursorPosY(ImGui.GetCursorPosY() + (targetGap - spacingY));
     }
 
+    public static void SectionDivider(float verticalSpacing = 6f)
+    {
+        var spacing = new Vector2(0f, OmniTheme.Scale(verticalSpacing));
+        ImGui.Dummy(spacing);
+        ImGui.Separator();
+        ImGui.Dummy(spacing);
+    }
+
     public static void NextTableField
     (
         string label,

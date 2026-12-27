@@ -1,13 +1,18 @@
 using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 
 namespace TreeTools.Tooltips;
 
 internal sealed class TooltipHandlerRegistry<THandler> where THandler : Delegate
 {
-    private readonly Lock                     gate           = new();
-    private readonly List<Entry>              entries        = [];
-    private          long                     nextSequence;
-    private          ImmutableArray<THandler> cachedHandlers = [];
+    private readonly Lock          gate           = new();
+    private readonly List<Entry>   entries        = [];
+    private          long          nextSequence;
+    private volatile THandler[]    cachedHandlers = [];
+
+    public event Action<bool>? AvailabilityChanged;
+
+    public bool HasHandlers => cachedHandlers.Length > 0;
 
     public void Register
     (
@@ -17,8 +22,10 @@ internal sealed class TooltipHandlerRegistry<THandler> where THandler : Delegate
     {
         ArgumentNullException.ThrowIfNull(handler);
 
+        var becameNonEmpty = false;
         lock (gate)
         {
+            var wasEmpty = entries.Count == 0;
             var existingIndex = -1;
             for (var i = 0; i < entries.Count; i++)
             {
@@ -45,13 +52,18 @@ internal sealed class TooltipHandlerRegistry<THandler> where THandler : Delegate
             }
 
             RebuildSnapshot();
+            becameNonEmpty = wasEmpty && entries.Count > 0;
         }
+
+        if (becameNonEmpty)
+            AvailabilityChanged?.Invoke(true);
     }
 
     public void Unregister(THandler handler)
     {
         ArgumentNullException.ThrowIfNull(handler);
 
+        var becameEmpty = false;
         lock (gate)
         {
             var removed = false;
@@ -68,22 +80,28 @@ internal sealed class TooltipHandlerRegistry<THandler> where THandler : Delegate
                 return;
 
             RebuildSnapshot();
+            becameEmpty = entries.Count == 0;
         }
+
+        if (becameEmpty)
+            AvailabilityChanged?.Invoke(false);
     }
 
-    public ImmutableArray<THandler> Snapshot()
-    {
-        lock (gate)
-            return cachedHandlers;
-    }
+    public ImmutableArray<THandler> Snapshot() =>
+        ImmutableCollectionsMarshal.AsImmutableArray(cachedHandlers);
 
     public void Clear()
     {
+        var becameEmpty = false;
         lock (gate)
         {
+            becameEmpty = entries.Count > 0;
             entries.Clear();
             cachedHandlers = [];
         }
+
+        if (becameEmpty)
+            AvailabilityChanged?.Invoke(false);
     }
 
     private void RebuildSnapshot()
@@ -96,11 +114,11 @@ internal sealed class TooltipHandlerRegistry<THandler> where THandler : Delegate
                 left.Sequence.CompareTo(right.Sequence);
         });
 
-        var builder = ImmutableArray.CreateBuilder<THandler>(entries.Count);
-        foreach (var entry in entries)
-            builder.Add(entry.Handler);
+        var array = entries.Count == 0 ? [] : new THandler[entries.Count];
+        for (var i = 0; i < entries.Count; i++)
+            array[i] = entries[i].Handler;
 
-        cachedHandlers = builder.MoveToImmutable();
+        cachedHandlers = array;
     }
 
     private readonly record struct Entry

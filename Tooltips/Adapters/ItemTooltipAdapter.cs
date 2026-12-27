@@ -163,8 +163,8 @@ internal sealed unsafe class ItemTooltipAdapter
 
     private void HandleQuantityUpdate(StringArrayData* stringArrayData)
     {
-        const int quantityIndex = (int)TooltipItemField.OwnedCount;
-        if (lastSnapshot == null || lastOriginalTexts == null || stringArrayData->Size <= quantityIndex)
+        const int QUANTITY_INDEX = (int)TooltipItemField.OwnedCount;
+        if (lastSnapshot == null || lastOriginalTexts == null || stringArrayData->Size <= QUANTITY_INDEX)
             return;
 
         var handlers = itemRegistry.Snapshot();
@@ -172,8 +172,8 @@ internal sealed unsafe class ItemTooltipAdapter
             return;
 
         var textArray = stringArrayData->StringArray;
-        lastOriginalTexts[quantityIndex] = textArray[quantityIndex].HasValue ?
-            new(new CStringPointer(textArray[quantityIndex].Value).AsSpan()) :
+        lastOriginalTexts[QUANTITY_INDEX] = textArray[QUANTITY_INDEX].HasValue ?
+            new(new CStringPointer(textArray[QUANTITY_INDEX].Value).AsSpan()) :
             new();
 
         var context = new ItemTooltipContext(lastSnapshot, lastOriginalFlags, lastOriginalTexts, inlineSpace);
@@ -185,7 +185,7 @@ internal sealed unsafe class ItemTooltipAdapter
 
         using var rented = new RentedSeStringBuilder();
         editor.Build(rented.Builder);
-        stringArrayData->SetValue(quantityIndex, rented.Builder.GetViewAsSpan(), suppressUpdates: true);
+        stringArrayData->SetValue(QUANTITY_INDEX, rented.Builder.GetViewAsSpan(), suppressUpdates: true);
     }
 
     private static void ApplyFullModifications

@@ -63,6 +63,9 @@ internal sealed class LiquidGlassTheme : IDisposable
 
     private void BeginFrame()
     {
+        if (config.Theme != UITheme.LiquidGlass && lastTheme != UITheme.LiquidGlass && !GlassMotion.HasStates)
+            return;
+
         var maskOpacity = Math.Clamp(config.GlassMaskOpacity, 0f, 1f);
         var glassBorderEnabled = config.GlassBorderEnabled;
         if (!lastMaskOpacity.Equals(maskOpacity) || lastGlassBorderEnabled != glassBorderEnabled)

@@ -39,7 +39,8 @@ internal sealed unsafe class TextTooltipAdapter
         }
 
         showTooltipHook = interopProvider.HookFromAddress<ShowTooltipDelegate>(address, ShowTooltipDetour);
-        showTooltipHook.Enable();
+        registry.AvailabilityChanged += SyncHookState;
+        SyncHookState(registry.HasHandlers);
     }
 
     public void Dispose()
@@ -48,8 +49,25 @@ internal sealed unsafe class TextTooltipAdapter
             return;
 
         disposed = true;
+        registry.AvailabilityChanged -= SyncHookState;
         showTooltipHook?.Dispose();
         showTooltipHook = null;
+    }
+
+    private void SyncHookState(bool hasHandlers)
+    {
+        if (disposed || showTooltipHook is not { } hook)
+            return;
+
+        if (hasHandlers)
+        {
+            if (!hook.IsEnabled)
+                hook.Enable();
+        }
+        else if (hook.IsEnabled)
+        {
+            hook.Disable();
+        }
     }
 
     private void ShowTooltipDetour
