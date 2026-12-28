@@ -37,32 +37,36 @@ public sealed class DalamudPluginInternals
         Type             disposalModeType,
         PropertyInfo     installedPluginsProperty,
         MethodInfo       applyAllWantStatesMethod,
-        PropertyInfo     defaultProfileProperty,
+        PropertyInfo?    defaultProfileProperty,
         PropertyInfo     profilesProperty,
-        MethodInfo       profileAddOrUpdateMethod,
+        MethodInfo?      profileAddOrUpdateMethod,
+        MethodInfo?      profileAddOrUpdatePluginMethod,
+        MethodInfo?      setPluginEnabledStateMethod,
         object           installerLoadReason,
         object           waitBeforeDisposeMode
     )
     {
-        PluginManager            = pluginManager;
-        ProfileManager           = profileManager;
-        PluginManagerType        = pluginManagerType;
-        ProfileManagerType       = profileManagerType;
-        ProfileType              = profileType;
-        LocalPluginType          = localPluginType;
-        LocalManifestType        = localManifestType;
-        RemoteManifestType       = remoteManifestType;
-        RepositoryType           = repositoryType;
-        AvailableUpdateType      = availableUpdateType;
-        LoadReasonType           = loadReasonType;
-        DisposalModeType         = disposalModeType;
-        InstalledPluginsProperty = installedPluginsProperty;
-        ApplyAllWantStatesMethod = applyAllWantStatesMethod;
-        DefaultProfileProperty   = defaultProfileProperty;
-        ProfilesProperty         = profilesProperty;
-        ProfileAddOrUpdateMethod = profileAddOrUpdateMethod;
-        InstallerLoadReason      = installerLoadReason;
-        WaitBeforeDisposeMode    = waitBeforeDisposeMode;
+        PluginManager                  = pluginManager;
+        ProfileManager                 = profileManager;
+        PluginManagerType              = pluginManagerType;
+        ProfileManagerType             = profileManagerType;
+        ProfileType                    = profileType;
+        LocalPluginType                = localPluginType;
+        LocalManifestType              = localManifestType;
+        RemoteManifestType             = remoteManifestType;
+        RepositoryType                 = repositoryType;
+        AvailableUpdateType            = availableUpdateType;
+        LoadReasonType                 = loadReasonType;
+        DisposalModeType               = disposalModeType;
+        InstalledPluginsProperty       = installedPluginsProperty;
+        ApplyAllWantStatesMethod       = applyAllWantStatesMethod;
+        DefaultProfileProperty         = defaultProfileProperty;
+        ProfilesProperty               = profilesProperty;
+        ProfileAddOrUpdateMethod       = profileAddOrUpdateMethod;
+        ProfileAddOrUpdatePluginMethod = profileAddOrUpdatePluginMethod;
+        SetPluginEnabledStateMethod    = setPluginEnabledStateMethod;
+        InstallerLoadReason            = installerLoadReason;
+        WaitBeforeDisposeMode          = waitBeforeDisposeMode;
 
         AvailablePluginsProperty  = pluginManagerType.GetProperty("AvailablePlugins", INSTANCE_FLAGS);
         PluginsReadyProperty      = pluginManagerType.GetProperty("PluginsReady", INSTANCE_FLAGS);
@@ -81,8 +85,8 @@ public sealed class DalamudPluginInternals
             "WaitForReposAsync", INSTANCE_FLAGS, null, Type.EmptyTypes, null);
         DownloadPluginMethod = pluginManagerType.GetMethod(
             "DownloadPluginAsync", INSTANCE_FLAGS, null, [remoteManifestType, typeof(bool)], null);
-        InstallPluginMethod = pluginManagerType.GetMethod(
-            "InstallPluginAsync", INSTANCE_FLAGS, null, [remoteManifestType, typeof(bool), loadReasonType], null);
+        InstallPluginMethod = FindMethodWithOptionalSuffix(
+            pluginManagerType, "InstallPluginAsync", [remoteManifestType, typeof(bool), loadReasonType]);
         InstallPluginInternalMethod = pluginManagerType.GetMethod(
             "InstallPluginInternalAsync", INSTANCE_FLAGS, null,
             [remoteManifestType, typeof(bool), loadReasonType, typeof(Stream), localPluginType], null);
@@ -98,8 +102,8 @@ public sealed class DalamudPluginInternals
         {
             AvailablePluginUpdateCtor = availableUpdateType.GetConstructor(
                 INSTANCE_FLAGS, null, [localPluginType, remoteManifestType, typeof(bool)], null);
-            UpdateSinglePluginMethod = pluginManagerType.GetMethod(
-                "UpdateSinglePluginAsync", INSTANCE_FLAGS, null, [availableUpdateType, typeof(bool), typeof(bool)], null);
+            UpdateSinglePluginMethod = FindMethodWithOptionalSuffix(
+                pluginManagerType, "UpdateSinglePluginAsync", [availableUpdateType, typeof(bool), typeof(bool)]);
         }
 
         RepoMasterURLProperty    = repositoryType.GetProperty("PluginMasterUrl", INSTANCE_FLAGS);
@@ -118,8 +122,17 @@ public sealed class DalamudPluginInternals
         RemoteSourceRepoProperty          = remoteManifestType.GetProperty("SourceRepo", INSTANCE_FLAGS);
 
         ProfileManagerIsBusyProperty       = profileManagerType.GetProperty("IsBusy", INSTANCE_FLAGS);
-        AddNewProfileMethod                = profileManagerType.GetMethod("AddNewProfile", INSTANCE_FLAGS);
-        DeleteProfileAsyncMethod           = profileManagerType.GetMethod("DeleteProfileAsync", INSTANCE_FLAGS);
+        ProfilesField                      = profileManagerType.GetField("profiles", INSTANCE_FLAGS);
+        ProfilesLockField                  = profileManagerType.GetField("profilesLock", INSTANCE_FLAGS);
+        NotifyProfileDataChangedMethod     = profileManagerType.GetMethod("NotifyProfileDataChanged", INSTANCE_FLAGS, null, Type.EmptyTypes, null);
+        AddNewProfileMethod                = profileManagerType.GetMethod("AddNewProfile", INSTANCE_FLAGS, null, Type.EmptyTypes, null)
+            ?? FindMethodWithOptionalSuffix(profileManagerType, "AddNewProfile", []);
+        DeleteProfileAsyncMethod           = profileManagerType.GetMethod("DeleteProfileAsync", INSTANCE_FLAGS, null, [profileType], null);
+        DeleteProfileMethod                = profileManagerType.GetMethod("DeleteProfile", INSTANCE_FLAGS, null, [profileType], null);
+        RemovePluginEnabledStateMethod     = profileManagerType.GetMethod("RemovePluginEnabledState", INSTANCE_FLAGS, null, [typeof(Guid)], null);
+        GetWantStateFastMethod             = profileManagerType.GetMethod("GetWantStateFast", INSTANCE_FLAGS, null, [typeof(Guid)], null);
+        ApplyProfileMethod                 = FindMethodWithOptionalSuffix(profileManagerType, "ApplyProfileAsync", [profileType]);
+        DeactivateProfileMethod            = FindMethodWithOptionalSuffix(profileManagerType, "DeactivateProfileAsync", [profileType]);
         ProfileManagerConfigField          = profileManagerType.GetField("config", INSTANCE_FLAGS);
         ProfileConfigQueueSaveMethod       = ProfileManagerConfigField?.FieldType.GetMethod("QueueSave", INSTANCE_FLAGS);
         ProfileConfigSavedProfilesProperty = ProfileManagerConfigField?.FieldType.GetProperty("SavedProfiles", INSTANCE_FLAGS);
@@ -136,6 +149,8 @@ public sealed class DalamudPluginInternals
             ? arguments[0]
             : null;
         ProfilePluginInternalNameProperty = pluginEntryType?.GetProperty("InternalName", INSTANCE_FLAGS);
+        ProfilePluginWorkingIDProperty    = pluginEntryType?.GetProperty("WorkingPluginId", INSTANCE_FLAGS);
+        ProfilePluginIsEnabledProperty    = pluginEntryType?.GetProperty("IsEnabled", INSTANCE_FLAGS);
 
         ProfileWantsPluginMethod = profileType.GetMethod(
             "WantsPlugin", INSTANCE_FLAGS, null, [typeof(Guid)], null);
@@ -147,6 +162,7 @@ public sealed class DalamudPluginInternals
                 "RemoveAsync", INSTANCE_FLAGS, null, [typeof(Guid), typeof(bool), typeof(bool)], null)
             ?? profileType.GetMethod(
                 "RemovePluginAsync", INSTANCE_FLAGS, null, [typeof(Guid), typeof(bool), typeof(bool)], null);
+        ProfileRemovePluginMethod = FindMethodWithOptionalSuffix(profileType, "RemovePlugin", [typeof(Guid)]);
         ProfileSetStateAsyncMethod = profileType.GetMethod(
             "SetStateAsync", INSTANCE_FLAGS, null, [typeof(bool), typeof(bool)], null);
 
@@ -169,7 +185,9 @@ public sealed class DalamudPluginInternals
         LocalUnloadMethod = localPluginType.GetMethod(
             "UnloadAsync", INSTANCE_FLAGS, null, [disposalModeType], null);
         LocalReloadMethod = localPluginType.GetMethod(
-            "ReloadAsync", INSTANCE_FLAGS, null, [disposalModeType], null);
+                "ReloadAsync", INSTANCE_FLAGS, null, [disposalModeType], null)
+            ?? localPluginType.GetMethod(
+                "ReloadAsync", INSTANCE_FLAGS, null, Type.EmptyTypes, null);
         LocalDisposeAsyncMethod = localPluginType.GetMethod(
             "DisposeAsync", INSTANCE_FLAGS, null, Type.EmptyTypes, null);
 
@@ -225,12 +243,21 @@ public sealed class DalamudPluginInternals
     public PropertyInfo?    RemoteDownloadLinkUpdateProperty    { get; }
     public PropertyInfo?    RemoteRepoURLProperty               { get; }
     public PropertyInfo?    RemoteSourceRepoProperty            { get; }
-    public PropertyInfo     DefaultProfileProperty              { get; }
+    public PropertyInfo?    DefaultProfileProperty              { get; }
     public PropertyInfo     ProfilesProperty                    { get; }
+    public FieldInfo?       ProfilesField                       { get; }
+    public FieldInfo?       ProfilesLockField                   { get; }
     public PropertyInfo?    ProfileManagerIsBusyProperty        { get; }
     public MethodInfo       ApplyAllWantStatesMethod            { get; }
+    public MethodInfo?      NotifyProfileDataChangedMethod      { get; }
     public MethodInfo?      AddNewProfileMethod                 { get; }
     public MethodInfo?      DeleteProfileAsyncMethod            { get; }
+    public MethodInfo?      DeleteProfileMethod                 { get; }
+    public MethodInfo?      SetPluginEnabledStateMethod         { get; }
+    public MethodInfo?      RemovePluginEnabledStateMethod      { get; }
+    public MethodInfo?      GetWantStateFastMethod              { get; }
+    public MethodInfo?      ApplyProfileMethod                  { get; }
+    public MethodInfo?      DeactivateProfileMethod             { get; }
     public FieldInfo?       ProfileManagerConfigField           { get; }
     public MethodInfo?      ProfileConfigQueueSaveMethod        { get; }
     public PropertyInfo?    ProfileConfigSavedProfilesProperty  { get; }
@@ -240,13 +267,18 @@ public sealed class DalamudPluginInternals
     public PropertyInfo?    ProfileIsEnabledProperty            { get; }
     public PropertyInfo?    ProfilePluginsProperty              { get; }
     public PropertyInfo?    ProfilePluginInternalNameProperty   { get; }
+    public PropertyInfo?    ProfilePluginWorkingIDProperty      { get; }
+    public PropertyInfo?    ProfilePluginIsEnabledProperty      { get; }
     public PropertyInfo?    ProfileModelGUIDProperty            { get; }
     public MethodInfo?      ProfileWantsPluginMethod            { get; }
     public MethodInfo?      ProfileCheckWantsActiveMethod       { get; }
     public MethodInfo?      ProfileClearEphemeralOverrideMethod { get; }
-    public MethodInfo       ProfileAddOrUpdateMethod            { get; }
+    public MethodInfo?      ProfileAddOrUpdateMethod            { get; }
+    public MethodInfo?      ProfileAddOrUpdatePluginMethod      { get; }
     public MethodInfo?      ProfileRemoveMethod                 { get; }
+    public MethodInfo?      ProfileRemovePluginMethod           { get; }
     public MethodInfo?      ProfileSetStateAsyncMethod          { get; }
+    public bool             UsesPluginStateStore                => DefaultProfileProperty is null && SetPluginEnabledStateMethod is not null;
     public PropertyInfo?    LocalInternalNameProperty           { get; }
     public PropertyInfo?    LocalNameProperty                   { get; }
     public PropertyInfo?    LocalDLLFileProperty                { get; }
@@ -316,16 +348,21 @@ public sealed class DalamudPluginInternals
 
                 var installedPluginsProperty = pluginManagerType.GetProperty("InstalledPlugins", INSTANCE_FLAGS)
                     ?? throw new InvalidOperationException("PluginManager.InstalledPlugins is unavailable.");
-                var defaultProfileProperty = profileManagerType.GetProperty("DefaultProfile", INSTANCE_FLAGS)
-                    ?? throw new InvalidOperationException("ProfileManager.DefaultProfile is unavailable.");
+                var defaultProfileProperty = profileManagerType.GetProperty("DefaultProfile", INSTANCE_FLAGS);
                 var profilesProperty = profileManagerType.GetProperty("Profiles", INSTANCE_FLAGS)
                     ?? throw new InvalidOperationException("ProfileManager.Profiles is unavailable.");
                 var applyAllWantStatesMethod = profileManagerType.GetMethod(
                         "ApplyAllWantStatesAsync", INSTANCE_FLAGS, null, [typeof(string)], null)
                     ?? throw new InvalidOperationException("ProfileManager.ApplyAllWantStatesAsync is unavailable.");
                 var profileAddOrUpdateMethod = profileType.GetMethod(
-                        "AddOrUpdateAsync", INSTANCE_FLAGS, null, [typeof(Guid), typeof(string), typeof(bool), typeof(bool)], null)
-                    ?? throw new InvalidOperationException("Profile.AddOrUpdateAsync is unavailable.");
+                    "AddOrUpdateAsync", INSTANCE_FLAGS, null, [typeof(Guid), typeof(string), typeof(bool), typeof(bool)], null);
+                var profileAddOrUpdatePluginMethod = FindMethodWithOptionalSuffix(
+                    profileType, "AddOrUpdatePlugin", [typeof(Guid), typeof(string), typeof(bool)]);
+                var setPluginEnabledStateMethod = FindMethodWithOptionalSuffix(
+                    profileManagerType, "SetPluginEnabledStateAsync", [typeof(Guid), typeof(string), typeof(bool)]);
+                if ((defaultProfileProperty is null || profileAddOrUpdateMethod is null) &&
+                    setPluginEnabledStateMethod is null)
+                    throw new InvalidOperationException("Dalamud ProfileManager state contract is unavailable.");
 
                 var installerLoadReason = Enum.Parse(loadReasonType, "Installer");
                 var waitBeforeDisposeMode = Enum.Parse(disposalModeType, "WaitBeforeDispose");
@@ -348,6 +385,8 @@ public sealed class DalamudPluginInternals
                     defaultProfileProperty,
                     profilesProperty,
                     profileAddOrUpdateMethod,
+                    profileAddOrUpdatePluginMethod,
+                    setPluginEnabledStateMethod,
                     installerLoadReason,
                     waitBeforeDisposeMode);
                 internals = cachedInstance;
@@ -463,6 +502,239 @@ public sealed class DalamudPluginInternals
         }
 
         return null;
+    }
+
+    public List<object> GetAllProfiles()
+    {
+        var list = new List<object>();
+        if (DefaultProfileProperty?.GetValue(ProfileManager) is { } defaultProfile)
+            list.Add(defaultProfile);
+        if (ProfilesProperty.GetValue(ProfileManager) is IEnumerable profiles)
+        {
+            foreach (var profile in profiles)
+            {
+                if (profile is not null && !list.Any(existing => ReferenceEquals(existing, profile)))
+                    list.Add(profile);
+            }
+        }
+        return list;
+    }
+
+    public Task InstallPluginAsync
+    (
+        object            remoteManifest,
+        bool              useTesting,
+        object            loadReason,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (InstallPluginMethod is null)
+            throw new InvalidOperationException("PluginManager.InstallPluginAsync is unavailable.");
+        var arguments = BuildOptionalArguments(InstallPluginMethod, [remoteManifest, useTesting, loadReason], cancellationToken);
+        return InvokeTaskAsync(InstallPluginMethod, PluginManager, arguments);
+    }
+
+    public Task UpdateSinglePluginAsync
+    (
+        object            availableUpdate,
+        bool              notify,
+        bool              dryRun,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (UpdateSinglePluginMethod is null)
+            throw new InvalidOperationException("PluginManager.UpdateSinglePluginAsync is unavailable.");
+        var arguments = BuildOptionalArguments(UpdateSinglePluginMethod, [availableUpdate, notify, dryRun], cancellationToken);
+        return InvokeTaskAsync(UpdateSinglePluginMethod, PluginManager, arguments);
+    }
+
+    public async Task SetPluginWantStateAsync
+    (
+        Guid   workingPluginID,
+        string internalName,
+        bool   enabled,
+        bool   onlyRelevantLegacyProfiles = true
+    )
+    {
+        if (UsesPluginStateStore)
+        {
+            var arguments = BuildOptionalArguments(SetPluginEnabledStateMethod!, [workingPluginID, internalName, enabled]);
+            await InvokeTaskAsync(SetPluginEnabledStateMethod!, ProfileManager, arguments).ConfigureAwait(false);
+            return;
+        }
+
+        var defaultProfile = DefaultProfileProperty?.GetValue(ProfileManager);
+        foreach (var profile in GetAllProfiles())
+        {
+            if (onlyRelevantLegacyProfiles)
+            {
+                var isDefault = ReferenceEquals(profile, defaultProfile) ||
+                                ProfileIsDefaultProperty?.GetValue(profile) as bool? == true;
+                var wants = ProfileWantsPluginMethod?.Invoke(profile, [workingPluginID]) as bool?;
+                if (enabled)
+                {
+                    var isEnabled = ProfileIsEnabledProperty?.GetValue(profile) as bool? == true;
+                    if (!isDefault && (!isEnabled || wants != false))
+                        continue;
+                }
+                else if (!isDefault && wants != true)
+                {
+                    continue;
+                }
+            }
+
+            ProfileClearEphemeralOverrideMethod?.Invoke(profile, [workingPluginID]);
+            if (ProfileAddOrUpdateMethod is not null)
+                await InvokeTaskAsync(ProfileAddOrUpdateMethod, profile, [workingPluginID, internalName, enabled, false]).ConfigureAwait(false);
+        }
+    }
+
+    public async Task RemovePluginFromProfilesAsync
+    (
+        Guid              workingPluginID,
+        string            internalName,
+        bool              fallbackToDisable = true,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (UsesPluginStateStore)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            RemovePluginEnabledStateMethod?.Invoke(ProfileManager, [workingPluginID]);
+            if (ProfileRemovePluginMethod is not null)
+            {
+                foreach (var profile in GetAllProfiles())
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    try
+                    {
+                        var arguments = BuildOptionalArguments(ProfileRemovePluginMethod, [workingPluginID, internalName]);
+                        ProfileRemovePluginMethod.Invoke(profile, arguments);
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
+            return;
+        }
+
+        var defaultProfile = DefaultProfileProperty?.GetValue(ProfileManager);
+        var orderedProfiles = GetAllProfiles()
+            .OrderBy(profile => ReferenceEquals(profile, defaultProfile) ||
+                                ProfileIsDefaultProperty?.GetValue(profile) as bool? == true ? 1 : 0)
+            .ToList();
+
+        foreach (var profile in orderedProfiles)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (ProfileWantsPluginMethod is not null &&
+                ProfileWantsPluginMethod.Invoke(profile, [workingPluginID]) is not bool)
+                continue;
+
+            ProfileClearEphemeralOverrideMethod?.Invoke(profile, [workingPluginID]);
+            if (ProfileRemoveMethod is not null)
+            {
+                try
+                {
+                    await InvokeTaskAsync(ProfileRemoveMethod, profile, [workingPluginID, false, false]).ConfigureAwait(false);
+                    continue;
+                }
+                catch
+                {
+                }
+            }
+
+            if (fallbackToDisable && ProfileAddOrUpdateMethod is not null)
+            {
+                try
+                {
+                    await InvokeTaskAsync(ProfileAddOrUpdateMethod, profile, [workingPluginID, internalName, false, false]).ConfigureAwait(false);
+                }
+                catch
+                {
+                }
+            }
+        }
+    }
+
+    public static object?[] BuildOptionalArguments
+    (
+        MethodInfo            method,
+        ReadOnlySpan<object?> prefix,
+        CancellationToken     cancellationToken = default
+    )
+    {
+        var parameters = method.GetParameters();
+        var arguments = new object?[parameters.Length];
+        var copyCount = Math.Min(prefix.Length, parameters.Length);
+        for (var index = 0; index < copyCount; index++)
+            arguments[index] = prefix[index];
+
+        for (var index = copyCount; index < parameters.Length; index++)
+        {
+            var parameter = parameters[index];
+            if (parameter.ParameterType == typeof(CancellationToken))
+                arguments[index] = cancellationToken;
+            else if (parameter.HasDefaultValue)
+                arguments[index] = parameter.DefaultValue is DBNull or Missing ? null : parameter.DefaultValue;
+            else if (parameter.ParameterType.IsValueType)
+                arguments[index] = Activator.CreateInstance(parameter.ParameterType);
+        }
+        return arguments;
+    }
+
+    private static MethodInfo? FindMethodWithOptionalSuffix
+    (
+        Type        ownerType,
+        string      name,
+        params Type[] requiredPrefix
+    )
+    {
+        MethodInfo? fallback = null;
+        foreach (var method in ownerType.GetMethods(INSTANCE_FLAGS))
+        {
+            if (!string.Equals(method.Name, name, StringComparison.Ordinal) || method.IsGenericMethod)
+                continue;
+
+            var parameters = method.GetParameters();
+            if (parameters.Length < requiredPrefix.Length)
+                continue;
+
+            var prefixMatches = true;
+            for (var index = 0; index < requiredPrefix.Length; index++)
+            {
+                if (parameters[index].ParameterType != requiredPrefix[index])
+                {
+                    prefixMatches = false;
+                    break;
+                }
+            }
+            if (!prefixMatches)
+                continue;
+
+            if (parameters.Length == requiredPrefix.Length)
+                return method;
+
+            var suffixOptional = true;
+            for (var index = requiredPrefix.Length; index < parameters.Length; index++)
+            {
+                if (!parameters[index].HasDefaultValue)
+                {
+                    suffixOptional = false;
+                    break;
+                }
+            }
+            if (suffixOptional && (fallback is null || parameters.Length < fallback.GetParameters().Length))
+                fallback = method;
+        }
+        return fallback;
+    }
+
+    private static async Task InvokeTaskAsync(MethodInfo method, object target, object?[] arguments)
+    {
+        if (method.Invoke(target, arguments) is Task task)
+            await task.ConfigureAwait(false);
     }
 
     private sealed class MultiMonitorViewportAccessor
