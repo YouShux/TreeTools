@@ -1,4 +1,5 @@
 using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Plugin.Ipc;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -43,6 +44,7 @@ public sealed class CombatController
     private bool transformationPresetCreated;
     private bool outputPresetsVerified;
     private bool outputClearedByAI;
+    private bool promeTargetSelectorEnabled;
     private long outputTransitionStarted;
 
     public bool IsActive => rotation != null || bossModStarted;
@@ -201,16 +203,19 @@ public sealed class CombatController
     public bool Start(ulong targetID = 0) =>
         UsesRsr ? BeginRotationCombat(targetID) : StartCombat(targetID);
 
-    private bool StartCombat(ulong targetID)
+    private bool StartCombat(ulong targetID, bool allowRunningPromeRotation = false)
     {
         if (!HasBossMod()) return false;
         if (transformationActive) return true;
-        if (!StartRotation(targetID)) return false;
+        if (!StartRotationCore(targetID, null, allowRunningPromeRotation)) return false;
         StartBossMod();
         return bossModStarted;
     }
 
-    public bool StartRotation(ulong targetID = 0, CombatRotationProvider? requested = null)
+    public bool StartRotation(ulong targetID = 0, CombatRotationProvider? requested = null) =>
+        StartRotationCore(targetID, requested, allowRunningPromeRotation: false);
+
+    private bool StartRotationCore(ulong targetID, CombatRotationProvider? requested, bool allowRunningPromeRotation)
     {
         var loaded = GetLoadedRotation(DService.Instance().PI.InstalledPlugins, out _);
         var provider = requested ?? rotation ?? outputRotation ?? loaded;
@@ -223,18 +228,18 @@ public sealed class CombatController
                 if (TryReadPromeRotationRunning(out var running) && running)
                 {
                     if (rotation == provider) return true;
-                    if (!outputCaptured)
+                    if (!outputCaptured || allowRunningPromeRotation)
                     {
                         rotation = provider;
-                        ChatManager.Instance().SendMessage("/pr autopull on");
+                        EnablePromeRotationCombatCommands();
                         return true;
                     }
                 }
-                if (rotation == null && !CanStartRotation(provider)) return false;
+                if (rotation == null && GetRotationStartFailure(provider, allowRunningPromeRotation) is not null) return false;
                 rotation = provider;
                 if (!TryInvokePromeRotation("PromeRotation.IPC.Start") ||
                     !TryReadPromeRotationRunning(out running) || !running) return false;
-                ChatManager.Instance().SendMessage("/pr autopull on");
+                EnablePromeRotationCombatCommands();
                 return true;
 
             case CombatRotationProvider.AEAssist:
@@ -256,7 +261,10 @@ public sealed class CombatController
 
     public static bool CanStartRotation(CombatRotationProvider? provider) => GetRotationStartFailure(provider) is null;
 
-    public static string? GetRotationStartFailure(CombatRotationProvider? provider)
+    public static string? GetRotationStartFailure(CombatRotationProvider? provider) =>
+        GetRotationStartFailure(provider, allowRunningPromeRotation: false);
+
+    private static string? GetRotationStartFailure(CombatRotationProvider? provider, bool allowRunningPromeRotation)
     {
         var loaded = GetLoadedRotation(DService.Instance().PI.InstalledPlugins, out var conflict);
         if (conflict) return "rotation_conflict";
@@ -264,10 +272,16 @@ public sealed class CombatController
         if (loaded != provider) return "rotation_provider_changed";
         if (!TryReadPromeRotationRunningIfLoaded(out var promeRunning))
             return "rotation_ipc_unavailable:PromeRotation.IPC.IsRunning";
-        if (promeRunning) return "rotation_output_active";
+        if (promeRunning && !allowRunningPromeRotation && IsPromeRotationOutputActive()) return "rotation_output_active";
         if (!TryReadRsrRunning(out var rsrRunning)) return $"rotation_ipc_unavailable:{RSR_ACTIVE}";
         return rsrRunning ? "rotation_output_active" : null;
     }
+
+    // PromeRotation.IPC.IsRunning 仅表示 ACR 总开关开启；实际输出需处于战斗中或选中战斗中敌对目标。
+    private static bool IsPromeRotationOutputActive() =>
+        DService.Instance().Condition[ConditionFlag.InCombat] ||
+        TargetManager.Target is IBattleNPC { IsTargetable: true, IsDead: false, CurrentHp: > 0 } target &&
+        target.StatusFlags.HasFlag(StatusFlags.InCombat);
 
     private void CaptureBossModAIStateIfNeeded()
     {
@@ -312,7 +326,7 @@ public sealed class CombatController
                 var outputPreset = outputCaptured ? bossModLease.GetActivePreset() : null;
                 outputClearedByAI = outputCaptured && outputPreset is not null &&
                                     (outputPreset == rotationPresetName || outputPreset == transformationPresetName);
-                SendBossModAICommand("/bmrai on");
+                SendPluginCommand("/bmrai on");
                 nextBossModAIRequestTick = now + 500;
                 if (outputCaptured && outputPreset is not null &&
                     (outputPreset == rotationPresetName || outputPreset == transformationPresetName) &&
@@ -366,7 +380,7 @@ public sealed class CombatController
                 }
                 else
                 {
-                    SendBossModAICommand("/bmrai off");
+                    SendPluginCommand("/bmrai off");
                 }
             }
             bossModStarted = false;
@@ -379,7 +393,7 @@ public sealed class CombatController
         // BMR 7.5.8.16+ 的 Presets.SetActive 会以 toggleAutomovement=true 自动开启 AI；还原旧预设后确保关回。
         if (shouldDisableBossModAI && IsPluginEnabled(BossModIPC.REBORN_INTERNAL_NAME) &&
             TryReadBossModAIEnabled(out var stillEnabled) && stillEnabled)
-            SendBossModAICommand("/bmrai off");
+            SendPluginCommand("/bmrai off");
         if (!rotationStopped)
             throw new InvalidOperationException("The selected rotation plugin did not confirm that automation output stopped.");
     }
@@ -392,8 +406,7 @@ public sealed class CombatController
                 if (IsPluginEnabled(PROME_ROTATION_PLUGIN) &&
                     (!TryInvokePromeRotation("PromeRotation.IPC.Stop") ||
                      !TryReadPromeRotationRunning(out var running) || running)) return false;
-                if (IsPluginEnabled(PROME_ROTATION_PLUGIN))
-                    ChatManager.Instance().SendMessage("/pr autopull off");
+                DisablePromeRotationCombatCommands();
                 break;
 
             case CombatRotationProvider.AEAssist:
@@ -418,8 +431,8 @@ public sealed class CombatController
     {
         try
         {
-            if (!PrepareOutput() || rotationPresetName is not { } name || !bossModLease.TrySetActivePreset(name) ||
-                !SetMovementPaused(false)) return false;
+            if (!PrepareOutput(allowRunningPromeRotation: true) || rotationPresetName is not { } name ||
+                !bossModLease.TrySetActivePreset(name) || !SetMovementPaused(false)) return false;
             transformationActive = false;
             if (!UpdateOutputTransition(outputDrainPending && bossModLease.HasQueuedActions())) return false;
             if (IsOutputTransitionPending)
@@ -429,7 +442,7 @@ public sealed class CombatController
                 return true;
             }
             outputDrainPending = false;
-            return StartCombat(targetID);
+            return StartCombat(targetID, allowRunningPromeRotation: true);
         }
         catch
         {
@@ -447,6 +460,12 @@ public sealed class CombatController
             var usedAEAssist = rotation == CombatRotationProvider.AEAssist;
             if (!StopRotation() || usedAEAssist) return false;
             AutoAttackCommand.Disable();
+            // 变身期间由 BossMod 接管输出；须确保 PromeRotation 总开关也已关闭，避免进战后同时出手。
+            if (SelectedRotation == CombatRotationProvider.PromeRotation &&
+                (!TryReadPromeRotationRunning(out var promeRunning) ||
+                 promeRunning && (!TryInvokePromeRotation("PromeRotation.IPC.Stop") ||
+                                  !TryReadPromeRotationRunning(out promeRunning) || promeRunning)))
+                return false;
             if (!CanStartRotation(SelectedRotation)) return false;
             if (!transformed || !transformationActive)
             {
@@ -512,12 +531,12 @@ public sealed class CombatController
         return now - outputTransitionStarted <= 10_000;
     }
 
-    private bool PrepareOutput()
+    private bool PrepareOutput(bool allowRunningPromeRotation = false)
     {
         if (outputCaptured) return ValidateOutput();
         if (!HasBossMod()) return false;
         var provider = SelectedRotation;
-        if (rotation == null && !CanStartRotation(provider)) return false;
+        if (rotation == null && GetRotationStartFailure(provider, allowRunningPromeRotation) is not null) return false;
         if (!bossModLease.HasPresetManagementIPCs ||
             !bossModLease.TryReadActionsForbidden(out previousForbidActions) ||
             !bossModLease.TryCapturePresets(requireFullPresetManagement: true))
@@ -847,11 +866,42 @@ public sealed class CombatController
         return true;
     }
 
-    private static void SendBossModAICommand(string command)
+    private static void SendPluginCommand(string command)
     {
         if (!DService.Instance().Command.ProcessCommand(command))
             ChatManager.Instance().SendMessage(command);
     }
+
+    private void EnablePromeRotationCombatCommands()
+    {
+        if (SupportsPromeTargetSelector())
+        {
+            // 智能模式会尊重外部显式选中的狩猎/任务目标，同时在目标失效或无目标时自动补选最近已进战敌人。
+            SendPluginCommand("/pr target smart");
+            SendPluginCommand("/pr target closest");
+            promeTargetSelectorEnabled = true;
+        }
+        SendPluginCommand("/pr autopull on");
+    }
+
+    private void DisablePromeRotationCombatCommands()
+    {
+        var enabled = IsPluginEnabled(PROME_ROTATION_PLUGIN);
+        if (enabled)
+        {
+            SendPluginCommand("/pr autopull off");
+            if (promeTargetSelectorEnabled && SupportsPromeTargetSelector())
+                SendPluginCommand("/pr target off");
+        }
+        promeTargetSelectorEnabled = false;
+    }
+
+    private static bool SupportsPromeTargetSelector() =>
+        DService.Instance().Command.Commands.ContainsKey("/pr") &&
+        DService.Instance().PI.InstalledPlugins.Any(
+            plugin => plugin.InternalName == PROME_ROTATION_PLUGIN &&
+                      plugin.IsLoaded &&
+                      plugin.Version >= PromeTargetSelectorMinVersion);
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, FieldInfo?> BossModAiFields = new();
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<Assembly, FieldInfo?> BossModInstanceFields = new();
@@ -1016,6 +1066,27 @@ public sealed class CombatController
         }
     }
 
+    public bool TryGetForbiddenZonesCount(out int count)
+    {
+        count = 0;
+        if (!HasBossMod())
+            return false;
+
+        try
+        {
+            forbiddenZones ??= DService.Instance().PI.GetIpcSubscriber<int>("BossMod.Hints.ForbiddenZonesCount");
+            if (!forbiddenZones.HasFunction)
+                return false;
+
+            count = forbiddenZones.InvokeFunc();
+            return count >= 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public bool TryGetDanger(out bool danger)
     {
         danger = true;
@@ -1114,6 +1185,8 @@ public sealed class CombatController
     }
 
     #region 常量
+
+    private static readonly Version PromeTargetSelectorMinVersion = new(1, 5, 12, 1);
 
     private const string RSR_MODE = "RotationSolverReborn.ChangeOperatingMode";
 

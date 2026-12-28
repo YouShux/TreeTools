@@ -17,7 +17,7 @@ Omni Toolbox 的通用运行时、基础设施与共享界面组件库。
 
 | 命名空间 / 目录 | 职责说明 |
 | --- | --- |
-| `TreeTools` | 宿主运行时 `Runtime`、上游服务调度、SafetyHook 链式互操作适配、原生特征码扫描器、水晶记录与掉落/IPC 辅助 |
+| `TreeTools` | 宿主运行时 `Runtime`、上游服务调度、低 2GB 耗尽近址链式互操作适配、原生特征码扫描器、水晶记录与掉落/IPC 辅助 |
 | `TreeTools.Threading` | 有界任务队列 `TaskHelper`、取消与超时重试、按帧预算分片执行的 `FrameworkWorkScheduler` |
 | `TreeTools.Lifecycle` | 模块启用作用域 `FeatureLifetime`、Hook 注册、Addon 事件托管与逆序释放 |
 | `TreeTools.Automation.Combat` | 战斗循环与外部战斗插件协作控制器 |

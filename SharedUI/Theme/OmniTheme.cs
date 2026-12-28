@@ -173,17 +173,24 @@ public static class OmniTheme
             {
                 W = 1f
             }
-            : Tokens.Primary with
+            : Tokens.Accent with
             {
-                W = Math.Clamp(Tokens.HighlightStrength * 5f, 0f, 1f)
+                W = 0.60f
             };
 
     public static Vector4 ActiveBackground => IsGlass
         ? Vector4.Lerp(Tokens.Surface, Tokens.Accent, 0.60f)
-        : Tokens.Secondary with
-        {
-            W = 1f
-        };
+        : UsesDarkPalette
+            ? Tokens.Secondary with
+            {
+                W = 1f
+            }
+            : Tokens.Accent with
+            {
+                W = 0.80f
+            };
+
+    public static Vector4 SelectedButtonFill => Tokens.Accent;
 
     public static Vector4 ControlSurface => UsesDarkPalette && !IsGlass
         ? Vector4.Lerp(Tokens.Surface, Tokens.Accent, 0.50f) with
@@ -220,10 +227,9 @@ public static class OmniTheme
         _ => Tokens.Success
     });
 
-    public static Vector4 SelectedBorderColor => ControlAccent with
-    {
-        W = 0.85f
-    };
+    public static Vector4 SelectedBorderColor => UsesDarkPalette
+        ? ControlAccent with { W = 0.85f }
+        : Tokens.Border;
 
     internal static void ResetMaterialState() => GlassMotion.Clear();
 
@@ -316,7 +322,9 @@ public static class OmniTheme
 
     public static float BorderThickness() => Scale(Tokens.BorderThickness);
 
-    public static float SelectedBorderThickness() => MathF.Max(1.25f, Scale(Tokens.BorderThickness + 0.3f));
+    public static float SelectedBorderThickness() => UsesDarkPalette
+        ? MathF.Max(1.25f, Scale(Tokens.BorderThickness + 0.3f))
+        : BorderThickness();
 
     public static float MainPanelBorderThickness() => UsesDarkPalette && !IsGlass ? Scale(1.25f) : Scale(2.4f);
 
@@ -328,12 +336,17 @@ public static class OmniTheme
         ? Scale(selected ? 1.6f : 1.1f)
         : Scale(selected ? 2.5f : 1.9f);
 
-    public static Vector4 AvailabilityPurchasable => new(0.16f, 0.68f, 0.28f, 1f);
+    public static Vector4 AvailabilityPurchasable => UsesDarkPalette
+        ? new(0.16f, 0.68f, 0.28f, 1f)
+        : new(0.176f, 0.435f, 0.286f, 1f);
 
-    public static Vector4 AvailabilityObtainable => Orange;
+    public static Vector4 AvailabilityObtainable => UsesDarkPalette
+        ? Orange
+        : new(0.706f, 0.325f, 0.078f, 1f);
 
-
-    public static Vector4 ItemRarityGreen => new(0f, 0.8f, 0.13333334f, 1f);
+    public static Vector4 ItemRarityGreen => UsesDarkPalette
+        ? new(0f, 0.8f, 0.13333334f, 1f)
+        : new(0.169f, 0.416f, 0.294f, 1f);
 
     public static Vector4 Orange => new(0.82f, 0.40f, 0.08f, 1f);
 

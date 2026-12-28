@@ -29,7 +29,7 @@ public static partial class OmniControls
         var clicked = ImGui.Button(label, size);
         var hovered = ImGui.IsItemHovered() || ImGui.IsItemFocused();
         var tokens = OmniTheme.Tokens;
-        var fill = selected ? tokens.Surface : OmniTheme.HoverBackground;
+        var fill = selected ? OmniTheme.SelectedButtonFill : OmniTheme.HoverBackground;
         var radius = MathF.Min(OmniTheme.Scale(tokens.ButtonRadius), MathF.Min(size.X, size.Y) * 0.5f);
         var drawList = ImGui.GetWindowDrawList();
         if (selected || hovered)

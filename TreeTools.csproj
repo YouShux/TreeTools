@@ -28,6 +28,8 @@
 
   <ItemGroup Condition="'$(TreeToolsGameDataTool)' != 'true'">
     <None Include="Tools\GameData\Program.cs" />
+    <Reference Include="Iced" Private="false" />
+    <Reference Include="Reloaded.Hooks.Definitions" Private="false" />
     <ProjectReference Include="..\OmenTools\OmenTools.csproj" />
     <ProjectReference Include="..\FFXIVClientStructs.Expansion\FFXIVClientStructs.Expansion\FFXIVClientStructs.Expansion.csproj" />
     <PackageReference Include="TinyPinyin" Version="1.1.0" />

@@ -224,7 +224,7 @@ public static partial class OmniControls
     )
     {
         var tokens = OmniTheme.Tokens;
-        return DrawOutlinedButton(label, size, active ? tokens.Accent : tokens.Surface,
+        return DrawOutlinedButton(label, size, active ? OmniTheme.SelectedButtonFill : tokens.Surface,
             selected: active, navigation: true, alignLeft: alignLeft);
     }
 
@@ -251,8 +251,7 @@ public static partial class OmniControls
         Vector2 size
     )
     {
-        var tokens = OmniTheme.Tokens;
-        return DrawOutlinedButton(label, size, active ? tokens.Accent : OmniTheme.ControlSurface, selected: active);
+        return DrawOutlinedButton(label, size, active ? OmniTheme.SelectedButtonFill : OmniTheme.ControlSurface, selected: active);
     }
 
     public static bool SmallButton
@@ -263,8 +262,7 @@ public static partial class OmniControls
         Vector4 textColor
     )
     {
-        var tokens = OmniTheme.Tokens;
-        return DrawOutlinedButton(label, size, active ? tokens.Accent : OmniTheme.ControlSurface, textColor, active);
+        return DrawOutlinedButton(label, size, active ? OmniTheme.SelectedButtonFill : OmniTheme.ControlSurface, textColor, active);
     }
 
     public static bool IconButton
@@ -297,7 +295,7 @@ public static partial class OmniControls
         var drawList = ImGui.GetWindowDrawList();
         var iconColor = isFavorite
             ? active ? OmniTheme.Favorite : Vector4.One
-            : Vector4.One;
+            : OmniTheme.UsesDarkPalette ? Vector4.One : tokens.Text;
         if (OmniTheme.UsesMaterial)
         {
             using var glassColors = ControlScope.PushColor(ImGuiCol.Text, Vector4.Zero)
@@ -307,7 +305,7 @@ public static partial class OmniControls
                 .Push(ImGuiCol.Border, Vector4.Zero);
             var clickedGlass = ImGui.Button(id, size);
             var glassPos = pos + new Vector2(0f, GlassMotion.ButtonOffset());
-            DrawMaterialControl(drawList, glassPos, size, GlassMotion.ButtonFill(active ? tokens.Accent : tokens.Surface),
+            DrawMaterialControl(drawList, glassPos, size, GlassMotion.ButtonFill(active ? OmniTheme.SelectedButtonFill : tokens.Surface),
                 radius, GlassMotion.CurrentItemID, active);
             if (selectedBorder)
                 DrawSelectedControlFrame(drawList, glassPos, size, radius, ImGui.GetStyle().Alpha, skipClipCheck: true);
@@ -331,15 +329,9 @@ public static partial class OmniControls
         if (!clipped)
         {
             textColor = ControlScope.PushColor(ImGuiCol.Text, Vector4.Zero);
-            colors = ControlScope.PushColor(ImGuiCol.Button, active && !useFavoriteStyle ? tokens.Accent : OmniTheme.ControlSurface)
-                .Push(ImGuiCol.ButtonHovered, OmniTheme.UsesDarkPalette ? OmniTheme.HoverBackground : tokens.Accent with
-                {
-                    W = BUTTON_HOVER_ALPHA
-                })
-                .Push(ImGuiCol.ButtonActive, OmniTheme.UsesDarkPalette ? OmniTheme.ActiveBackground : tokens.Accent with
-                {
-                    W = BUTTON_ACTIVE_ALPHA
-                })
+            colors = ControlScope.PushColor(ImGuiCol.Button, active && !useFavoriteStyle ? OmniTheme.SelectedButtonFill : OmniTheme.ControlSurface)
+                .Push(ImGuiCol.ButtonHovered, OmniTheme.HoverBackground)
+                .Push(ImGuiCol.ButtonActive, OmniTheme.ActiveBackground)
                 .Push(ImGuiCol.Border, tokens.Border);
             border = ControlScope.PushStyle(ImGuiStyleVar.FrameBorderSize, 0f)
                 .Push(ImGuiStyleVar.FrameRounding, radius);
@@ -1364,19 +1356,9 @@ public static partial class OmniControls
         {
             var hovered = ImGui.IsMouseHoveringRect(frame.Pos, frame.Pos + frame.Size, true);
             var fill = hovered && ImGui.IsMouseDown(ImGuiMouseButton.Left)
-                ? OmniTheme.UsesDarkPalette
-                    ? OmniTheme.ActiveBackground
-                    : tokens.Accent with
-                    {
-                        W = BUTTON_ACTIVE_ALPHA
-                    }
+                ? OmniTheme.ActiveBackground
                 : hovered
-                    ? OmniTheme.UsesDarkPalette
-                        ? OmniTheme.HoverBackground
-                        : tokens.Accent with
-                        {
-                            W = BUTTON_HOVER_ALPHA
-                        }
+                    ? OmniTheme.HoverBackground
                     : OmniTheme.HeaderBackground;
             frame.DrawList.AddRectFilled(
                 frame.Pos,
@@ -2029,15 +2011,9 @@ public static partial class OmniControls
             else
             {
                 var fill = ImGui.IsItemActive()
-                    ? OmniTheme.UsesDarkPalette ? OmniTheme.ActiveBackground : tokens.Accent with
-                    {
-                        W = BUTTON_ACTIVE_ALPHA
-                    }
+                    ? OmniTheme.ActiveBackground
                     : ImGui.IsItemHovered()
-                        ? OmniTheme.UsesDarkPalette ? OmniTheme.HoverBackground : tokens.Accent with
-                        {
-                            W = BUTTON_HOVER_ALPHA
-                        }
+                        ? OmniTheme.HoverBackground
                         : normal;
                 DrawControlShadow(drawList, pos, size, radius, 1f, styleAlpha, skipClipCheck: true);
                 drawList.AddRectFilled(pos, pos + size, OmniTheme.Color(fill, styleAlpha), radius);
@@ -2126,8 +2102,42 @@ public static partial class OmniControls
         }
         DrawControlShadow(drawList, pos, size, radius);
         drawList.AddRectFilled(pos, pos + size, OmniTheme.Color(fill), radius);
-        DrawControlFrame(drawList, pos, size, radius, OmniTheme.BorderThickness());
+        DrawSoftSurfaceFrame(
+            drawList,
+            pos,
+            size,
+            radius,
+            OmniTheme.UsesDarkPalette ? OmniTheme.Tokens.Border.W * 0.40f : 0.30f);
         DrawControlHighlight(drawList, pos, size, radius);
+    }
+
+    private static void DrawSoftSurfaceFrame
+    (
+        ImDrawListPtr drawList,
+        Vector2       pos,
+        Vector2       size,
+        float         radius,
+        float         borderAlpha,
+        Vector4?      borderColorOverride = null,
+        float         extraThickness = 0f
+    )
+    {
+        var baseThickness = OmniTheme.UsesDarkPalette ? 1.0f : 1.3f;
+        var thickness = OmniTheme.Scale(baseThickness + extraThickness);
+        var inset = OmniTheme.Scale(1f) + thickness * 0.5f;
+        if (size.X <= inset * 2f || size.Y <= inset * 2f)
+        {
+            return;
+        }
+
+        var color = borderColorOverride ?? OmniTheme.Tokens.Border with { W = borderAlpha };
+        drawList.AddRect(
+            pos + new Vector2(inset),
+            pos + size - new Vector2(inset),
+            OmniTheme.Color(color),
+            MathF.Max(0f, radius - inset),
+            ImDrawFlags.RoundCornersAll,
+            thickness);
     }
 
     internal static void DrawBorderedPanelBackground
@@ -2163,7 +2173,8 @@ public static partial class OmniControls
         Vector2 pos,
         Vector2 size,
         bool    active,
-        float   hoverProgress
+        float   hoverProgress,
+        bool    framedBorder = false
     )
     {
         var tokens = OmniTheme.Tokens;
@@ -2178,9 +2189,6 @@ public static partial class OmniControls
                 radius, 1f, false, ImDrawFlags.RoundCornersAll, selected: active);
             return;
         }
-        var border = OmniTheme.UsesDarkPalette
-            ? OmniTheme.BorderThickness() + OmniTheme.Scale(0.25f) * hoverProgress
-            : OmniTheme.BorderThickness() + OmniTheme.Scale(0.55f) * hoverProgress;
         var shadowOffset = OmniTheme.Scale(MathF.Max(0f, tokens.ShadowOffset));
         var clipMin = pos - Vector2.One;
         var clipMax = pos + size + new Vector2(MathF.Max(1f, shadowOffset) + 1f);
@@ -2196,29 +2204,47 @@ public static partial class OmniControls
             : baseFill;
         drawList.AddRectFilled(pos, pos + size, OmniTheme.Color(fill), radius, ImDrawFlags.RoundCornersAll);
 
-        if (hoverProgress > 0.01f && OmniTheme.UsesDarkPalette)
+        if (framedBorder)
         {
-            var half = border * 0.5f;
-            var borderColor = Vector4.Lerp(
-                tokens.Border,
-                OmniTheme.ControlAccent with { W = MathF.Max(tokens.Border.W, 0.58f) },
-                hoverProgress * 0.72f);
-            drawList.AddRect(
-                pos + new Vector2(half),
-                pos + size - new Vector2(half),
-                OmniTheme.Color(borderColor),
-                MathF.Max(0f, radius - half),
-                ImDrawFlags.RoundCornersAll,
-                border);
+            var border = OmniTheme.UsesDarkPalette
+                ? OmniTheme.BorderThickness() + OmniTheme.Scale(0.25f) * hoverProgress
+                : OmniTheme.BorderThickness() + OmniTheme.Scale(0.55f) * hoverProgress;
+            if (hoverProgress > 0.01f && OmniTheme.UsesDarkPalette)
+            {
+                var half = border * 0.5f;
+                var borderColor = Vector4.Lerp(
+                    tokens.Border,
+                    OmniTheme.ControlAccent with { W = MathF.Max(tokens.Border.W, 0.58f) },
+                    hoverProgress * 0.72f);
+                drawList.AddRect(
+                    pos + new Vector2(half),
+                    pos + size - new Vector2(half),
+                    OmniTheme.Color(borderColor),
+                    MathF.Max(0f, radius - half),
+                    ImDrawFlags.RoundCornersAll,
+                    border);
+            }
+            else
+            {
+                DrawControlFrame(drawList, pos, size, radius, border);
+            }
+        }
+        else if (!OmniTheme.UsesDarkPalette)
+        {
+            DrawSoftSurfaceFrame(drawList, pos, size, radius, 0.32f + 0.16f * hoverProgress);
+        }
+        else if (hoverProgress > 0.01f)
+        {
+            var restColor = tokens.Border with { W = tokens.Border.W * 0.45f };
+            var hoverColor = Vector4.Lerp(
+                restColor,
+                OmniTheme.ControlAccent with { W = 0.38f },
+                hoverProgress);
+            DrawSoftSurfaceFrame(drawList, pos, size, radius, hoverColor.W, hoverColor, extraThickness: 0.2f * hoverProgress);
         }
         else
         {
-            DrawControlFrame(
-                drawList,
-                pos,
-                size,
-                radius,
-                border);
+            DrawSoftSurfaceFrame(drawList, pos, size, radius, tokens.Border.W * 0.45f);
         }
         DrawControlHighlight(drawList, pos, size, radius);
         drawList.PopClipRect();
@@ -2654,7 +2680,12 @@ public static partial class OmniControls
     )
     {
         var iconText = GetIconText(icon);
-        var font = UiBuilder.IconFont;
+        var defaultIconFont = UiBuilder.IconFont;
+        var hdIconHandle = targetSize > defaultIconFont.FontSize
+            ? Fonts.TryGetIconFont(targetSize * 1.15f)
+            : null;
+        using var hdIconScope = hdIconHandle?.Push();
+        var font = hdIconHandle is not null ? ImGui.GetFont() : defaultIconFont;
         var (centerOverFontSize, maxExtent) = GetIconGlyphMetrics(font, iconText[0]);
         var scale = targetSize / maxExtent;
         var fontSize = font.FontSize * scale;
@@ -3088,6 +3119,22 @@ public static partial class OmniControls
             MathF.Max(0f, radius - thickness * 0.5f),
             ImDrawFlags.RoundCornersAll,
             thickness);
+
+        if (!OmniTheme.UsesDarkPalette)
+        {
+            var innerInset = OmniTheme.Scale(2f);
+            if (size.X > innerInset * 2f + 1f && size.Y > innerInset * 2f + 1f)
+            {
+                var innerColor = Vector4.One with { W = 0.26f };
+                drawList.AddRect(
+                    pos + new Vector2(innerInset),
+                    pos + size - new Vector2(innerInset),
+                    styleAlpha < 0f ? OmniTheme.Color(innerColor) : OmniTheme.Color(innerColor, styleAlpha),
+                    MathF.Max(0f, radius - innerInset),
+                    ImDrawFlags.RoundCornersAll,
+                    1f);
+            }
+        }
     }
 
     private static string GetIconText(FontAwesomeIcon icon)
@@ -3200,10 +3247,6 @@ public static partial class OmniControls
     private const int COMBO_VISIBLE_ITEMS = 20;
 
     private const int BORDER_HIGHLIGHT_BANDS = 12;
-
-    private const float BUTTON_HOVER_ALPHA = 0.60f;
-
-    private const float BUTTON_ACTIVE_ALPHA = 0.80f;
 
     private const float SLIDER_BG_ALPHA = 0.04f;
 

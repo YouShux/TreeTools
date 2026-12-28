@@ -51,11 +51,21 @@ public static class PluginRequirementsView
         return width;
     }
 
+    public static float MeasureStatusWidth(IReadOnlyList<Row> rows)
+    {
+        var width = OmniTextMeasurements.Measure(OmniLoc.Get("Requirements.Column.Status")).X;
+        foreach (var row in rows)
+        {
+            width = MathF.Max(width, OmniTextMeasurements.Measure(row.Status).X);
+        }
+        return width;
+    }
+
     public static float MeasureHeight(
         IReadOnlyList<Row> rows,
         ColumnLayout layout = ColumnLayout.Standard,
         int maximumVisibleRows = 5) =>
-        Measure(rows, layout, true, maximumVisibleRows, 0f).Height;
+        Measure(rows, layout, true, maximumVisibleRows, 0f, 0f).Height;
 
     public static void Draw(
         string tableID,
@@ -63,10 +73,11 @@ public static class PluginRequirementsView
         ColumnLayout layout = ColumnLayout.Standard,
         bool limitVisibleRows = false,
         int maximumVisibleRows = 5,
-        float minimumPluginWidth = 0f)
+        float minimumPluginWidth = 0f,
+        float minimumStatusWidth = 0f)
     {
         if (rows.Count == 0) return;
-        var measured = Measure(rows, layout, limitVisibleRows, maximumVisibleRows, minimumPluginWidth);
+        var measured = Measure(rows, layout, limitVisibleRows, maximumVisibleRows, minimumPluginWidth, minimumStatusWidth);
         var flags = ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.RowBg |
                     ImGuiTableFlags.NoPadOuterX | ImGuiTableFlags.NoSavedSettings;
         if (measured.ScrollX) flags |= ImGuiTableFlags.ScrollX;
@@ -91,7 +102,8 @@ public static class PluginRequirementsView
         ColumnLayout layout,
         bool limitVisibleRows,
         int maximumVisibleRows,
-        float minimumPluginWidth)
+        float minimumPluginWidth,
+        float minimumStatusWidth)
     {
         var labels = layout == ColumnLayout.Standard
             ? new[]
@@ -106,7 +118,8 @@ public static class PluginRequirementsView
         var padding = ImGui.GetStyle().CellPadding;
         var gap = ImGui.GetStyle().ItemSpacing.X;
         var font = ImGui.GetFontSize();
-        var statusWidth = OmniTextMeasurements.Measure(labels[layout == ColumnLayout.Standard ? 3 : 2]).X;
+        var statusWidth = MathF.Max(minimumStatusWidth,
+            OmniTextMeasurements.Measure(labels[layout == ColumnLayout.Standard ? 3 : 2]).X);
         var requirementWidth = layout == ColumnLayout.Duty ? OmniTextMeasurements.Measure(labels[1]).X : 0f;
         foreach (var row in rows)
         {

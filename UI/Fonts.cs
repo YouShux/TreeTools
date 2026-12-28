@@ -44,6 +44,7 @@ public static class Fonts
 
     private static readonly Dictionary<float, IFontHandle>            UIHandles            = [];
     private static readonly Dictionary<float, IFontHandle>            ASCIIHandles         = [];
+    private static readonly Dictionary<int, IFontHandle>              IconHandles          = [];
     private static readonly ConditionalWeakTable<IFontHandle, object> ObservedFonts        = new();
     private static readonly object                                    ObservedFontsLock    = new();
     private static IReadOnlyList<KeyValuePair<string, string>>        InstalledFonts       = [];
@@ -262,6 +263,25 @@ public static class Fonts
         return font.Available ? Observe(font) : GetUIFont();
     }
 
+    public static IFontHandle? TryGetIconFont(float sizePx)
+    {
+        if (UIAtlas is null || !float.IsFinite(sizePx) || sizePx <= 0f)
+            return null;
+        var bucket = Math.Clamp(((int)MathF.Ceiling(sizePx) + 1) & ~1, 16, 64);
+        if (!IconHandles.TryGetValue(bucket, out var font))
+        {
+            font = CreateFont(tk =>
+            {
+                tk.Font = tk.AddFontAwesomeIconFont(new()
+                {
+                    SizePx = bucket, PixelSnapH = true
+                });
+            });
+            IconHandles.Add(bucket, font);
+        }
+        return font.Available ? Observe(font) : null;
+    }
+
     public static IFontHandle CreateGameFont
     (
         GameFontFamily family,
@@ -353,6 +373,18 @@ public static class Fonts
             }
         }
         ASCIIHandles.Clear();
+        foreach (var font in IconHandles.Values)
+        {
+            try
+            {
+                font.Dispose();
+            }
+            catch (Exception exception)
+            {
+                (errors ??= []).Add(exception);
+            }
+        }
+        IconHandles.Clear();
         CachedDefaultFont = null;
         if (errors is not null)
             throw new AggregateException("TreeTools 字体资源释放失败。", errors);
