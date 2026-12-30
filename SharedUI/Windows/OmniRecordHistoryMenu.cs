@@ -48,8 +48,8 @@ public static class OmniRecordHistoryMenu
             contentWidth = MathF.Max(contentWidth, OmniTextMeasurements.Measure(labels.Empty).X);
         var workSize = OmniWindowPlacement.GetWorkArea().Size;
         var rowHeight = labelHeight + style.CellPadding.Y * 2f;
-        var listHeight = MathF.Max(1f, MathF.Min(workSize.Y * 0.6f, rowHeight * MAX_VISIBLE_RECORDS));
-        var scrollList = items.Count > MAX_VISIBLE_RECORDS || rowHeight * items.Count > listHeight;
+        var listHeight = MathF.Max(rowHeight, MathF.Floor(workSize.Y * 0.6f));
+        var scrollList = rowHeight * items.Count > listHeight;
         var minimumSize = Vector2.Min(new Vector2(contentWidth + style.WindowPadding.X * 2f +
             style.WindowBorderSize * 2f + (scrollList ? style.ScrollbarSize : 0f), 0f), workSize);
         ImGui.SetNextWindowSize(new Vector2(minimumSize.X, 0f), ImGuiCond.Always);
@@ -218,10 +218,4 @@ public static class OmniRecordHistoryMenu
             }
         }
     }
-
-    #region 常量
-
-    private const int MAX_VISIBLE_RECORDS = 5;
-
-    #endregion
 }

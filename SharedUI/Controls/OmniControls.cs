@@ -252,6 +252,14 @@ public static partial class OmniControls
             1.2f);
     }
 
+    public static Vector2 SelectableTableCellPadding()
+    {
+        var stylePadding = ImGui.GetStyle().CellPadding;
+        return new(
+            MathF.Max(stylePadding.X, OmniTheme.Scale(6f)),
+            MathF.Max(stylePadding.Y, OmniTheme.Scale(5f)));
+    }
+
     public static unsafe bool TableRowSelectable
     (
         string               label,
@@ -324,10 +332,32 @@ public static partial class OmniControls
             return;
 
         var clip = table.Bg2ClipRectForDrawCmd;
-        var cellPadY = ImGui.GetStyle().CellPadding.Y;
-        var rowTop = table.RowPosY1;
-        var rowBottom = MathF.Max(table.RowPosY2, ImGui.GetItemRectMax().Y + cellPadY);
+        var itemMinY = ImGui.GetItemRectMin().Y;
+        var itemMaxY = ImGui.GetItemRectMax().Y;
+        var topPad = MathF.Max(0f, itemMinY - table.RowPosY1);
+        float rowTop;
+        float rowBottom;
+        if (topPad > 0.5f)
+        {
+            rowTop = table.RowPosY1;
+            rowBottom = MathF.Max(table.RowPosY2, itemMaxY + topPad);
+        }
+        else
+        {
+            // 无 BordersInnerH 时 ImGui 仅在行底附加 ItemSpacing.Y，按内容区上下对称外扩半行距避免上贴边、下留白。
+            var spacingY = ImGui.GetStyle().ItemSpacing.Y;
+            var halfGap = MathF.Floor(spacingY * 0.5f);
+            var contentBottom = MathF.Max(itemMaxY, table.RowPosY2 - spacingY);
+            rowTop = itemMinY - halfGap;
+            rowBottom = contentBottom + halfGap;
+        }
         if (rowBottom <= clip.Min.Y || rowTop >= clip.Max.Y)
+            return;
+
+        // InnerRect 对应表格真实内框（含 TreeNode 缩进并避开滚动条），不随宿主窗口裁剪区左偏。
+        var rowLeft = table.InnerRect.Min.X;
+        var rowRight = table.InnerRect.Max.X;
+        if (rowRight <= rowLeft)
             return;
 
         ImGuiP.TablePushBackgroundChannel();
@@ -335,11 +365,13 @@ public static partial class OmniControls
         {
             DrawRowHighlight(
                 ImGui.GetWindowDrawList(),
-                new Vector2(clip.Min.X, rowTop),
-                new Vector2(clip.Max.X, rowBottom),
+                new Vector2(rowLeft, rowTop),
+                new Vector2(rowRight, rowBottom),
                 hovered,
                 selected,
-                active);
+                active,
+                insetX: 1f,
+                insetY: 1f);
         }
         finally
         {

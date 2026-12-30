@@ -6,6 +6,8 @@ namespace OmniToolbox.UI.Controls;
 
 public static class PluginRequirementsView
 {
+    private static readonly Dictionary<string, bool> CollapsibleOpenStates = [];
+
     public enum ColumnLayout { Standard, Duty }
 
     public readonly record struct Row(
@@ -29,8 +31,10 @@ public static class PluginRequirementsView
         int maximumVisibleRows = 5,
         Action? drawStatus = null)
     {
-        if (!OmniControls.CollapsingHeader(
-                $"{OmniLoc.Get("Requirements.Dependencies.Title")}###dependencies{tableID}"))
+        var open = OmniControls.CollapsingHeader(
+            $"{OmniLoc.Get("Requirements.Dependencies.Title")}###dependencies{tableID}");
+        CollapsibleOpenStates[tableID] = open;
+        if (!open)
             return false;
 
         var reveal = ImGui.IsItemToggledOpen();
@@ -38,6 +42,21 @@ public static class PluginRequirementsView
         Draw(tableID, rows, layout, limitVisibleRows: true, maximumVisibleRows: maximumVisibleRows);
         if (reveal) ImGui.SetScrollHereY(1f);
         return true;
+    }
+
+    public static float MeasureCollapsibleHeight(
+        string tableID,
+        IReadOnlyList<Row> rows,
+        ColumnLayout layout = ColumnLayout.Standard,
+        int maximumVisibleRows = 5,
+        float extraStatusHeight = 0f)
+    {
+        var headerHeight = ImGui.GetFrameHeightWithSpacing();
+        if (!CollapsibleOpenStates.GetValueOrDefault(tableID) || rows.Count == 0)
+            return headerHeight;
+
+        return headerHeight + ImGui.GetStyle().ItemSpacing.Y + extraStatusHeight +
+               Measure(rows, layout, true, maximumVisibleRows, 0f, 0f).Height;
     }
 
     public static float MeasurePluginInfoWidth(IReadOnlyList<Row> rows)

@@ -665,4 +665,38 @@ public static partial class OmniControls
             result[stretchColumn] += MathF.Max(0f, width - allocated);
         return true;
     }
+
+    public static float AdaptiveTableHeight
+    (
+        float reservedBottomHeight = 0f,
+        float minimumHeight        = 1f
+    ) =>
+        MathF.Max(MathF.Max(1f, minimumHeight), MathF.Floor(ImGui.GetContentRegionAvail().Y - reservedBottomHeight));
+
+    public static float AdaptiveInlineTableHeight
+    (
+        float    contentHeight,
+        float    minimumScrollHeight,
+        out bool needsScroll,
+        float    viewportFraction   = 0.45f,
+        float    maxAvailableHeight = 0f
+    )
+    {
+        var hostHeight = maxAvailableHeight > 0f
+            ? maxAvailableHeight
+            : ImGui.GetWindowSize().Y;
+        var cap = MathF.Max(MathF.Max(1f, minimumScrollHeight), MathF.Floor(hostHeight * viewportFraction));
+        var desired = MathF.Max(1f, MathF.Ceiling(contentHeight));
+        needsScroll = desired > cap;
+        return needsScroll ? cap : desired;
+    }
+
+    public static float AdaptiveInlineTableHeight
+    (
+        float contentHeight,
+        float minimumScrollHeight,
+        float viewportFraction   = 0.45f,
+        float maxAvailableHeight = 0f
+    ) =>
+        AdaptiveInlineTableHeight(contentHeight, minimumScrollHeight, out _, viewportFraction, maxAvailableHeight);
 }
