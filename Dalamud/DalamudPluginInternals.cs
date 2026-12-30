@@ -28,6 +28,7 @@ public sealed class DalamudPluginInternals
         Type             pluginManagerType,
         Type             profileManagerType,
         Type             profileType,
+        Type?            folderType,
         Type             localPluginType,
         Type             localManifestType,
         Type             remoteManifestType,
@@ -39,6 +40,7 @@ public sealed class DalamudPluginInternals
         MethodInfo       applyAllWantStatesMethod,
         PropertyInfo?    defaultProfileProperty,
         PropertyInfo     profilesProperty,
+        PropertyInfo?    foldersProperty,
         MethodInfo?      profileAddOrUpdateMethod,
         MethodInfo?      profileAddOrUpdatePluginMethod,
         MethodInfo?      setPluginEnabledStateMethod,
@@ -51,6 +53,7 @@ public sealed class DalamudPluginInternals
         PluginManagerType              = pluginManagerType;
         ProfileManagerType             = profileManagerType;
         ProfileType                    = profileType;
+        FolderType                     = folderType;
         LocalPluginType                = localPluginType;
         LocalManifestType              = localManifestType;
         RemoteManifestType             = remoteManifestType;
@@ -62,6 +65,7 @@ public sealed class DalamudPluginInternals
         ApplyAllWantStatesMethod       = applyAllWantStatesMethod;
         DefaultProfileProperty         = defaultProfileProperty;
         ProfilesProperty               = profilesProperty;
+        FoldersProperty                = foldersProperty;
         ProfileAddOrUpdateMethod       = profileAddOrUpdateMethod;
         ProfileAddOrUpdatePluginMethod = profileAddOrUpdatePluginMethod;
         SetPluginEnabledStateMethod    = setPluginEnabledStateMethod;
@@ -124,11 +128,18 @@ public sealed class DalamudPluginInternals
         ProfileManagerIsBusyProperty       = profileManagerType.GetProperty("IsBusy", INSTANCE_FLAGS);
         ProfilesField                      = profileManagerType.GetField("profiles", INSTANCE_FLAGS);
         ProfilesLockField                  = profileManagerType.GetField("profilesLock", INSTANCE_FLAGS);
+        FoldersField                       = profileManagerType.GetField("folders", INSTANCE_FLAGS);
+        DataLockField                      = profileManagerType.GetField("dataLock", INSTANCE_FLAGS);
         NotifyProfileDataChangedMethod     = profileManagerType.GetMethod("NotifyProfileDataChanged", INSTANCE_FLAGS, null, Type.EmptyTypes, null);
+        NotifyDataChangedMethod            = profileManagerType.GetMethod("NotifyDataChanged", INSTANCE_FLAGS, null, Type.EmptyTypes, null);
         AddNewProfileMethod                = profileManagerType.GetMethod("AddNewProfile", INSTANCE_FLAGS, null, Type.EmptyTypes, null)
             ?? FindMethodWithOptionalSuffix(profileManagerType, "AddNewProfile", []);
         DeleteProfileAsyncMethod           = profileManagerType.GetMethod("DeleteProfileAsync", INSTANCE_FLAGS, null, [profileType], null);
         DeleteProfileMethod                = profileManagerType.GetMethod("DeleteProfile", INSTANCE_FLAGS, null, [profileType], null);
+        FindFolderMethod                   = profileManagerType.GetMethod("FindFolder", INSTANCE_FLAGS, null, [typeof(Guid)], null);
+        CreateFolderMethod                 = FindMethodWithOptionalSuffix(profileManagerType, "CreateFolder", []);
+        RenameFolderMethod                 = profileManagerType.GetMethod("RenameFolder", INSTANCE_FLAGS, null, [typeof(Guid), typeof(string)], null);
+        DeleteFolderMethod                 = profileManagerType.GetMethod("DeleteFolder", INSTANCE_FLAGS, null, [typeof(Guid)], null);
         RemovePluginEnabledStateMethod     = profileManagerType.GetMethod("RemovePluginEnabledState", INSTANCE_FLAGS, null, [typeof(Guid)], null);
         GetWantStateFastMethod             = profileManagerType.GetMethod("GetWantStateFast", INSTANCE_FLAGS, null, [typeof(Guid)], null);
         ApplyProfileMethod                 = FindMethodWithOptionalSuffix(profileManagerType, "ApplyProfileAsync", [profileType]);
@@ -136,15 +147,39 @@ public sealed class DalamudPluginInternals
         ProfileManagerConfigField          = profileManagerType.GetField("config", INSTANCE_FLAGS);
         ProfileConfigQueueSaveMethod       = ProfileManagerConfigField?.FieldType.GetMethod("QueueSave", INSTANCE_FLAGS);
         ProfileConfigSavedProfilesProperty = ProfileManagerConfigField?.FieldType.GetProperty("SavedProfiles", INSTANCE_FLAGS);
+        ProfileConfigPluginFoldersProperty = ProfileManagerConfigField?.FieldType.GetProperty("PluginFolders", INSTANCE_FLAGS);
 
-        ProfileGUIDProperty      = profileType.GetProperty("Guid", INSTANCE_FLAGS);
-        ProfileNameProperty      = profileType.GetProperty("Name", INSTANCE_FLAGS);
-        ProfileIsDefaultProperty = profileType.GetProperty("IsDefaultProfile", INSTANCE_FLAGS);
+        ProfileGUIDProperty = profileType.GetProperty("Guid", INSTANCE_FLAGS)
+            ?? profileType.GetProperty("GUID", INSTANCE_FLAGS);
+        ProfileNameProperty = profileType.GetProperty("Name", INSTANCE_FLAGS);
+        ProfileIsDefaultProperty = profileType.GetProperty("IsDefaultProfile", INSTANCE_FLAGS)
+            ?? profileType.GetProperty("IsDefault", INSTANCE_FLAGS);
         ProfileIsEnabledProperty = profileType.GetProperty("IsEnabled", INSTANCE_FLAGS);
         ProfilePluginsProperty   = profileType.GetProperty("Plugins", INSTANCE_FLAGS);
 
         var profileModelType = pluginManagerType.Assembly.GetType("Dalamud.Plugin.Internal.Profiles.ProfileModel");
         ProfileModelGUIDProperty = profileModelType?.GetProperty("Guid", INSTANCE_FLAGS);
+        var folderModelType = pluginManagerType.Assembly.GetType("Dalamud.Plugin.Internal.Profiles.Models.PluginFolder");
+        FolderModelGUIDProperty = folderModelType?.GetProperty("GUID", INSTANCE_FLAGS)
+            ?? folderModelType?.GetProperty("Guid", INSTANCE_FLAGS);
+        if (folderType is not null)
+        {
+            SetFolderPluginsEnabledMethod = FindMethodWithOptionalSuffix(
+                profileManagerType, "SetFolderPluginsEnabledAsync", [folderType, typeof(bool)]);
+            FolderGUIDProperty = folderType.GetProperty("GUID", INSTANCE_FLAGS)
+                ?? folderType.GetProperty("Guid", INSTANCE_FLAGS);
+            FolderNameProperty = folderType.GetProperty("Name", INSTANCE_FLAGS);
+            FolderGetEntriesSnapshotMethod = folderType.GetMethod(
+                "GetEntriesSnapshot", INSTANCE_FLAGS, null, Type.EmptyTypes, null);
+            var folderEntryType = FolderGetEntriesSnapshotMethod?.ReturnType.GetGenericArguments() is { Length: > 0 } folderEntryArguments
+                ? folderEntryArguments[0]
+                : null;
+            FolderEntryWorkingIDProperty = folderEntryType?.GetProperty("WorkingPluginID", INSTANCE_FLAGS)
+                ?? folderEntryType?.GetProperty("WorkingPluginId", INSTANCE_FLAGS);
+            FolderEntryInternalNameProperty = folderEntryType?.GetProperty("InternalName", INSTANCE_FLAGS);
+            FolderAddOrUpdatePluginMethod   = FindMethodWithOptionalSuffix(folderType, "AddOrUpdatePlugin", [typeof(Guid), typeof(string)]);
+            FolderRemovePluginMethod        = FindMethodWithOptionalSuffix(folderType, "RemovePlugin", [typeof(Guid)]);
+        }
         var pluginEntryType = ProfilePluginsProperty?.PropertyType.GetGenericArguments() is { Length: > 0 } arguments
             ? arguments[0]
             : null;
@@ -202,6 +237,7 @@ public sealed class DalamudPluginInternals
     public Type             PluginManagerType                   { get; }
     public Type             ProfileManagerType                  { get; }
     public Type             ProfileType                         { get; }
+    public Type?            FolderType                          { get; }
     public Type             LocalPluginType                     { get; }
     public Type             LocalManifestType                   { get; }
     public Type             RemoteManifestType                  { get; }
@@ -245,14 +281,23 @@ public sealed class DalamudPluginInternals
     public PropertyInfo?    RemoteSourceRepoProperty            { get; }
     public PropertyInfo?    DefaultProfileProperty              { get; }
     public PropertyInfo     ProfilesProperty                    { get; }
+    public PropertyInfo?    FoldersProperty                     { get; }
     public FieldInfo?       ProfilesField                       { get; }
     public FieldInfo?       ProfilesLockField                   { get; }
+    public FieldInfo?       FoldersField                        { get; }
+    public FieldInfo?       DataLockField                       { get; }
     public PropertyInfo?    ProfileManagerIsBusyProperty        { get; }
     public MethodInfo       ApplyAllWantStatesMethod            { get; }
     public MethodInfo?      NotifyProfileDataChangedMethod      { get; }
+    public MethodInfo?      NotifyDataChangedMethod             { get; }
     public MethodInfo?      AddNewProfileMethod                 { get; }
     public MethodInfo?      DeleteProfileAsyncMethod            { get; }
     public MethodInfo?      DeleteProfileMethod                 { get; }
+    public MethodInfo?      FindFolderMethod                    { get; }
+    public MethodInfo?      CreateFolderMethod                  { get; }
+    public MethodInfo?      RenameFolderMethod                  { get; }
+    public MethodInfo?      DeleteFolderMethod                  { get; }
+    public MethodInfo?      SetFolderPluginsEnabledMethod       { get; }
     public MethodInfo?      SetPluginEnabledStateMethod         { get; }
     public MethodInfo?      RemovePluginEnabledStateMethod      { get; }
     public MethodInfo?      GetWantStateFastMethod              { get; }
@@ -261,6 +306,7 @@ public sealed class DalamudPluginInternals
     public FieldInfo?       ProfileManagerConfigField           { get; }
     public MethodInfo?      ProfileConfigQueueSaveMethod        { get; }
     public PropertyInfo?    ProfileConfigSavedProfilesProperty  { get; }
+    public PropertyInfo?    ProfileConfigPluginFoldersProperty  { get; }
     public PropertyInfo?    ProfileGUIDProperty                 { get; }
     public PropertyInfo?    ProfileNameProperty                 { get; }
     public PropertyInfo?    ProfileIsDefaultProperty            { get; }
@@ -270,6 +316,14 @@ public sealed class DalamudPluginInternals
     public PropertyInfo?    ProfilePluginWorkingIDProperty      { get; }
     public PropertyInfo?    ProfilePluginIsEnabledProperty      { get; }
     public PropertyInfo?    ProfileModelGUIDProperty            { get; }
+    public PropertyInfo?    FolderModelGUIDProperty             { get; }
+    public PropertyInfo?    FolderGUIDProperty                  { get; }
+    public PropertyInfo?    FolderNameProperty                  { get; }
+    public MethodInfo?      FolderGetEntriesSnapshotMethod      { get; }
+    public PropertyInfo?    FolderEntryWorkingIDProperty        { get; }
+    public PropertyInfo?    FolderEntryInternalNameProperty     { get; }
+    public MethodInfo?      FolderAddOrUpdatePluginMethod       { get; }
+    public MethodInfo?      FolderRemovePluginMethod            { get; }
     public MethodInfo?      ProfileWantsPluginMethod            { get; }
     public MethodInfo?      ProfileCheckWantsActiveMethod       { get; }
     public MethodInfo?      ProfileClearEphemeralOverrideMethod { get; }
@@ -278,6 +332,7 @@ public sealed class DalamudPluginInternals
     public MethodInfo?      ProfileRemoveMethod                 { get; }
     public MethodInfo?      ProfileRemovePluginMethod           { get; }
     public MethodInfo?      ProfileSetStateAsyncMethod          { get; }
+    public bool             UsesPluginFolders                   => FolderType is not null && FoldersProperty is not null;
     public bool             UsesPluginStateStore                => DefaultProfileProperty is null && SetPluginEnabledStateMethod is not null;
     public PropertyInfo?    LocalInternalNameProperty           { get; }
     public PropertyInfo?    LocalNameProperty                   { get; }
@@ -330,7 +385,10 @@ public sealed class DalamudPluginInternals
                 var dal = typeof(IDalamudPluginInterface).Assembly;
                 var pluginManagerType = dal.GetType("Dalamud.Plugin.Internal.PluginManager", true)!;
                 var profileManagerType = dal.GetType("Dalamud.Plugin.Internal.Profiles.ProfileManager", true)!;
-                var profileType = dal.GetType("Dalamud.Plugin.Internal.Profiles.Profile", true)!;
+                var profileType = dal.GetType("Dalamud.Plugin.Internal.Profiles.Profile", false)
+                    ?? dal.GetType("Dalamud.Plugin.Internal.Profiles.PluginProfile", false)
+                    ?? throw new InvalidOperationException("Dalamud Profile type is unavailable.");
+                var folderType = dal.GetType("Dalamud.Plugin.Internal.Profiles.PluginFolder", false);
                 var localPluginType = dal.GetType("Dalamud.Plugin.Internal.Types.LocalPlugin", true)!;
                 var localManifestType = dal.GetType("Dalamud.Plugin.Internal.Types.Manifest.LocalPluginManifest", true)!;
                 var remoteManifestType = dal.GetType("Dalamud.Plugin.Internal.Types.Manifest.RemotePluginManifest", true)!;
@@ -351,6 +409,7 @@ public sealed class DalamudPluginInternals
                 var defaultProfileProperty = profileManagerType.GetProperty("DefaultProfile", INSTANCE_FLAGS);
                 var profilesProperty = profileManagerType.GetProperty("Profiles", INSTANCE_FLAGS)
                     ?? throw new InvalidOperationException("ProfileManager.Profiles is unavailable.");
+                var foldersProperty = profileManagerType.GetProperty("Folders", INSTANCE_FLAGS);
                 var applyAllWantStatesMethod = profileManagerType.GetMethod(
                         "ApplyAllWantStatesAsync", INSTANCE_FLAGS, null, [typeof(string)], null)
                     ?? throw new InvalidOperationException("ProfileManager.ApplyAllWantStatesAsync is unavailable.");
@@ -373,6 +432,7 @@ public sealed class DalamudPluginInternals
                     pluginManagerType,
                     profileManagerType,
                     profileType,
+                    folderType,
                     localPluginType,
                     localManifestType,
                     remoteManifestType,
@@ -384,6 +444,7 @@ public sealed class DalamudPluginInternals
                     applyAllWantStatesMethod,
                     defaultProfileProperty,
                     profilesProperty,
+                    foldersProperty,
                     profileAddOrUpdateMethod,
                     profileAddOrUpdatePluginMethod,
                     setPluginEnabledStateMethod,
@@ -520,6 +581,20 @@ public sealed class DalamudPluginInternals
         return list;
     }
 
+    public List<object> GetAllFolders()
+    {
+        var list = new List<object>();
+        if (FoldersProperty?.GetValue(ProfileManager) is IEnumerable folders)
+        {
+            foreach (var folder in folders)
+            {
+                if (folder is not null && !list.Any(existing => ReferenceEquals(existing, folder)))
+                    list.Add(folder);
+            }
+        }
+        return list;
+    }
+
     public Task InstallPluginAsync
     (
         object            remoteManifest,
@@ -601,7 +676,22 @@ public sealed class DalamudPluginInternals
         {
             cancellationToken.ThrowIfCancellationRequested();
             RemovePluginEnabledStateMethod?.Invoke(ProfileManager, [workingPluginID]);
-            if (ProfileRemovePluginMethod is not null)
+            if (UsesPluginFolders && FolderRemovePluginMethod is not null)
+            {
+                foreach (var folder in GetAllFolders())
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    try
+                    {
+                        var arguments = BuildOptionalArguments(FolderRemovePluginMethod, [workingPluginID, internalName]);
+                        FolderRemovePluginMethod.Invoke(folder, arguments);
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
+            else if (ProfileRemovePluginMethod is not null)
             {
                 foreach (var profile in GetAllProfiles())
                 {
