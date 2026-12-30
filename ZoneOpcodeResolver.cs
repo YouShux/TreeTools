@@ -29,6 +29,9 @@ public static unsafe class ZoneOpcodeResolver
     /// <summary>事件系统（含九宫幻卡）所需的上下行操作码集合。</summary>
     public static EventOpcodeSet Event => Snapshot.Value.EventOpcodes;
 
+    /// <summary>自动雇员纯发包探险收发所需的上下行操作码集合。</summary>
+    public static RetainerOpcodeSet Retainer => Snapshot.Value.RetainerOpcodes;
+
     /// <summary>查询某个原生下行处理函数在当前客户端中对应的全部操作码。</summary>
     public static ImmutableArray<ushort> GetDownstreamOpcodes(nint handlerAddress)
     {
@@ -116,12 +119,14 @@ public static unsafe class ZoneOpcodeResolver
 
         var loot = ResolveLootOpcodes(downstreamMap);
         var evt = ResolveEventOpcodes(downstreamMap, textStart, textEnd);
+        var retainer = ResolveRetainerOpcodes(downstreamMap, imageBase, textStart, textEnd, loot, evt);
         var summary =
             $"switch=[0x{sw.LowCase:X}..0x{sw.LowCase + sw.CaseCount - 1:X}] handlers={downstreamMap.Count} " +
             $"lootReady={loot.IsComplete}(item=0x{loot.LootItem:X},res=0x{loot.LootRollResult:X},msg=0x{loot.LootMessage:X},award=0x{loot.LootSlotAwarded:X},ac={loot.ActorControl.Length}) " +
-            $"eventReady={evt.IsComplete}(trig=0x{evt.ClientTrigger:X},act2=0x{evt.EventAction2:X},act4=0x{evt.EventAction4:X},act8=0x{evt.EventAction8:X},finUp=0x{evt.EventFinishUp:X},start=0x{evt.EventStart:X},finDown=0x{evt.EventFinishDown:X},play={evt.EventPlay.Length},playN={evt.EventPlayN.Length},yield={evt.EventYield.Length},yieldStr=0x{evt.EventYieldString:X})";
+            $"eventReady={evt.IsComplete}(trig=0x{evt.ClientTrigger:X},act2=0x{evt.EventAction2:X},act4=0x{evt.EventAction4:X},act8=0x{evt.EventAction8:X},finUp=0x{evt.EventFinishUp:X},start=0x{evt.EventStart:X},finDown=0x{evt.EventFinishDown:X},play={evt.EventPlay.Length},playN={evt.EventPlayN.Length},yield={evt.EventYield.Length},yieldStr=0x{evt.EventYieldString:X}) " +
+            $"retainerReady={retainer.IsComplete}({retainer.Diagnostic})";
 
-        return new ResolverSnapshot(true, true, textStart, textEnd, downstreamMap, loot, evt, summary);
+        return new ResolverSnapshot(true, true, textStart, textEnd, downstreamMap, loot, evt, retainer, summary);
     }
 
     private static LootOpcodeSet ResolveLootOpcodes(ImmutableDictionary<ulong, ImmutableArray<ushort>> map)
@@ -203,6 +208,99 @@ public static unsafe class ZoneOpcodeResolver
             eventYield,
             eventYieldStr,
             eventYieldStrN);
+    }
+
+    private static RetainerOpcodeSet ResolveRetainerOpcodes(
+        ImmutableDictionary<ulong, ImmutableArray<ushort>> downstreamMap,
+        ulong imageBase,
+        ulong textStart,
+        ulong textEnd,
+        LootOpcodeSet loot,
+        EventOpcodeSet evt)
+    {
+        var eventStartUp = TryReadOmenUpstream(() => UpstreamOpcode.EventStartOpcode);
+        var eventCompleteUp = evt.EventFinishUp != 0
+            ? evt.EventFinishUp
+            : TryReadOmenUpstream(() => UpstreamOpcode.EventCompleteOpcode);
+        var executeCommandUp = evt.ClientTrigger != 0
+            ? evt.ClientTrigger
+            : TryReadOmenUpstream(() => UpstreamOpcode.ExecuteCommandOpcode);
+        if (eventStartUp == 0 || eventCompleteUp == 0 || executeCommandUp == 0 ||
+            eventStartUp == eventCompleteUp || eventStartUp == executeCommandUp || eventCompleteUp == executeCommandUp)
+            return RetainerOpcodeSet.Failed("upstream_invalid");
+
+        var selected = LookupSingle(downstreamMap, TryScanSignature(SIG_HANDLE_RETAINER_SELECTED));
+        var control = LookupSingle(downstreamMap, TryScanSignature(SIG_HANDLE_ACTOR_CONTROL_SELF));
+        var rosterOps = LookupAll(downstreamMap, TryScanSignature(SIG_HANDLE_RETAINER_ROSTER));
+        if (selected == 0)
+            return RetainerOpcodeSet.Failed("retainer_selected_sig_not_found");
+        if (control == 0 || (!loot.ActorControl.IsDefaultOrEmpty && !loot.IsActorControl(control)))
+            return RetainerOpcodeSet.Failed($"actor_control_self_invalid:0x{control:X}");
+        if (rosterOps.Length != 2)
+            return RetainerOpcodeSet.Failed($"retainer_roster_ops_invalid:{rosterOps.Length}");
+        if (evt.EventStart == 0 || evt.EventFinishDown == 0 || evt.EventPlay.Length != 8)
+            return RetainerOpcodeSet.Failed($"event_ops_incomplete:start=0x{evt.EventStart:X},fin=0x{evt.EventFinishDown:X},play={evt.EventPlay.Length}");
+
+        var scanner = DService.Instance().SigScanner;
+        if (!scanner.TryScanText(SIG_ZONE_DOWN_DISPATCHER.Signature, out var dispatcher) || dispatcher == 0)
+            return RetainerOpcodeSet.Failed("zonedown_sig_not_found");
+
+        var matches = scanner.ScanAllText(SIG_ZONE_DOWN_DISPATCHER.Signature);
+        if (matches.Length != 1 || matches[0] != dispatcher)
+            return RetainerOpcodeSet.Failed("zonedown_sig_ambiguous");
+
+        var dispatcherVa = (ulong)dispatcher;
+        if (dispatcherVa < textStart || dispatcherVa >= textEnd || textEnd - textStart > int.MaxValue)
+            return RetainerOpcodeSet.Failed("zonedown_out_of_text");
+
+        var textSpan = new ReadOnlySpan<byte>((byte*)textStart, (int)(textEnd - textStart));
+        var textRva = checked((int)(textStart - imageBase));
+        var entryOffset = checked((int)(dispatcherVa - textStart));
+        if (!ZoneOpcodeParser.TryParseZoneDownOpcodeSlots(textSpan, textRva, entryOffset, out var opcodeToSlot, out var parseError))
+            return RetainerOpcodeSet.Failed(parseError);
+
+        if (!ZoneOpcodeParser.TryResolveRetainerRelativeDownstream(
+                opcodeToSlot,
+                evt.EventStart,
+                evt.EventFinishDown,
+                rosterOps.AsSpan(),
+                evt.EventPlay.AsSpan(),
+                out var entry,
+                out var summary,
+                out var listScene,
+                out var menuScene,
+                out var resultScene,
+                out var relativeError))
+            return RetainerOpcodeSet.Failed(relativeError);
+
+        var started = evt.EventStart;
+        var finished = evt.EventFinishDown;
+        ReadOnlySpan<ushort> down = [entry, summary, selected, control, started, listScene, menuScene, resultScene, finished];
+        for (var i = 0; i < down.Length; i++)
+        {
+            if (down[i] == 0)
+                return RetainerOpcodeSet.Failed("downstream_zero");
+            for (var j = i + 1; j < down.Length; j++)
+            {
+                if (down[i] == down[j])
+                    return RetainerOpcodeSet.Failed("downstream_duplicate");
+            }
+        }
+
+        return new RetainerOpcodeSet(
+            eventStartUp,
+            eventCompleteUp,
+            executeCommandUp,
+            entry,
+            summary,
+            selected,
+            control,
+            started,
+            listScene,
+            menuScene,
+            resultScene,
+            finished,
+            $"ok(slots={opcodeToSlot.Count},up=0x{eventStartUp:X}/0x{eventCompleteUp:X}/0x{executeCommandUp:X})");
     }
 
     private static ushort ExtractSingleUpstream(nint functionAddress, uint length, ulong textStart, ulong textEnd, int maxScanBytes)
@@ -352,6 +450,7 @@ public static unsafe class ZoneOpcodeResolver
         ImmutableDictionary<ulong, ImmutableArray<ushort>> DownstreamByHandler,
         LootOpcodeSet LootOpcodes,
         EventOpcodeSet EventOpcodes,
+        RetainerOpcodeSet RetainerOpcodes,
         string Summary)
     {
         public static ResolverSnapshot Failed(string reason) => new(
@@ -362,6 +461,7 @@ public static unsafe class ZoneOpcodeResolver
             ImmutableDictionary<ulong, ImmutableArray<ushort>>.Empty,
             LootOpcodeSet.Empty,
             EventOpcodeSet.Empty,
+            RetainerOpcodeSet.Failed(reason),
             reason);
     }
 
@@ -416,6 +516,18 @@ public static unsafe class ZoneOpcodeResolver
 
     private static readonly CompSig SIG_SEND_EXECUTE_COMMAND_CALL =
         new("E8 ?? ?? ?? ?? FE 43 18");
+
+    private static readonly CompSig SIG_HANDLE_RETAINER_SELECTED =
+        new("40 55 53 57 48 8D 6C 24 ?? 48 81 EC ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 ?? 48 8B 0D ?? ?? ?? ?? 48 8B FA");
+
+    private static readonly CompSig SIG_HANDLE_ACTOR_CONTROL_SELF =
+        new("48 89 5C 24 ?? 48 89 6C 24 ?? 48 89 74 24 ?? 57 41 56 41 57 48 83 EC ?? 33 FF 48 8B D9 41 0F B7 08");
+
+    private static readonly CompSig SIG_HANDLE_RETAINER_ROSTER =
+        new("48 89 5C 24 ?? 48 89 74 24 ?? 57 48 81 EC ?? ?? ?? ?? 48 8B F1 49 8B F8 41 0F B7 48 02");
+
+    private static readonly CompSig SIG_ZONE_DOWN_DISPATCHER =
+        new("49 8B 40 ?? 4C 8B 50 ?? 41 0F B7 42");
 
     #endregion
 }
@@ -513,6 +625,40 @@ public readonly record struct EventOpcodeSet(
 
         return false;
     }
+}
+
+/// <summary>自动雇员纯发包探险收发动态解析得到的上下行操作码集合。</summary>
+public readonly record struct RetainerOpcodeSet(
+    ushort EventStart,
+    ushort EventComplete,
+    ushort ExecuteCommand,
+    ushort Entry,
+    ushort Summary,
+    ushort Selected,
+    ushort Control,
+    ushort Started,
+    ushort ListScene,
+    ushort MenuScene,
+    ushort ResultScene,
+    ushort Finished,
+    string Diagnostic)
+{
+    public static RetainerOpcodeSet Failed(string reason) =>
+        new(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, reason);
+
+    public bool IsComplete =>
+        EventStart != 0 &&
+        EventComplete != 0 &&
+        ExecuteCommand != 0 &&
+        Entry != 0 &&
+        Summary != 0 &&
+        Selected != 0 &&
+        Control != 0 &&
+        Started != 0 &&
+        ListScene != 0 &&
+        MenuScene != 0 &&
+        ResultScene != 0 &&
+        Finished != 0;
 }
 
 /// <summary>
@@ -801,6 +947,304 @@ public static class ZoneOpcodeParser
         }
 
         return handlerToOpcodes.Count > 0;
+    }
+
+    /// <summary>解析 ZoneDown 虚表分发表，建立“下行操作码 -> 虚表字节偏移”映射。</summary>
+    public static bool TryParseZoneDownOpcodeSlots(
+        ReadOnlySpan<byte> textBytes,
+        int textRva,
+        int entryOffset,
+        out Dictionary<ushort, int> opcodeToSlot,
+        out string error)
+    {
+        opcodeToSlot = [];
+        error = string.Empty;
+        if (entryOffset < 0 || entryOffset > textBytes.Length - 56)
+        {
+            error = "zonedown_header_oob";
+            return false;
+        }
+
+        if (!textBytes.Slice(entryOffset + 8, 5).SequenceEqual<byte>([0x41, 0x0F, 0xB7, 0x42, 0x02]))
+        {
+            error = "zonedown_dispatch_layout_changed";
+            return false;
+        }
+
+        var cursor = entryOffset + 13;
+        int minimum;
+        if (textBytes[cursor] == 0x83 && textBytes[cursor + 1] == 0xC0)
+        {
+            minimum = -unchecked((sbyte)textBytes[cursor + 2]);
+            cursor += 3;
+        }
+        else if (textBytes[cursor] == 0x83 && textBytes[cursor + 1] == 0xE8)
+        {
+            minimum = unchecked((sbyte)textBytes[cursor + 2]);
+            cursor += 3;
+        }
+        else if (textBytes[cursor] == 0x05)
+        {
+            minimum = -BinaryPrimitives.ReadInt32LittleEndian(textBytes[(cursor + 1)..]);
+            cursor += 5;
+        }
+        else if (textBytes[cursor] == 0x2D)
+        {
+            minimum = BinaryPrimitives.ReadInt32LittleEndian(textBytes[(cursor + 1)..]);
+            cursor += 5;
+        }
+        else if (textBytes[cursor] == 0x81 && textBytes[cursor + 1] == 0xC0)
+        {
+            minimum = -BinaryPrimitives.ReadInt32LittleEndian(textBytes[(cursor + 2)..]);
+            cursor += 6;
+        }
+        else if (textBytes[cursor] == 0x81 && textBytes[cursor + 1] == 0xE8)
+        {
+            minimum = BinaryPrimitives.ReadInt32LittleEndian(textBytes[(cursor + 2)..]);
+            cursor += 6;
+        }
+        else
+        {
+            error = "zonedown_dispatch_layout_changed";
+            return false;
+        }
+
+        if (cursor + 36 > textBytes.Length)
+        {
+            error = "zonedown_header_oob";
+            return false;
+        }
+
+        int last;
+        if (textBytes[cursor] == 0x3D)
+        {
+            last = BinaryPrimitives.ReadInt32LittleEndian(textBytes[(cursor + 1)..]);
+            cursor += 5;
+        }
+        else if (textBytes[cursor] == 0x81 && textBytes[cursor + 1] == 0xF8)
+        {
+            last = BinaryPrimitives.ReadInt32LittleEndian(textBytes[(cursor + 2)..]);
+            cursor += 6;
+        }
+        else
+        {
+            error = "zonedown_dispatch_layout_changed";
+            return false;
+        }
+
+        int defaultCase;
+        if (textBytes[cursor] == 0x0F && textBytes[cursor + 1] == 0x87)
+        {
+            defaultCase = unchecked(cursor + 6 + BinaryPrimitives.ReadInt32LittleEndian(textBytes[(cursor + 2)..]));
+            cursor += 6;
+        }
+        else if (textBytes[cursor] == 0x77)
+        {
+            defaultCase = unchecked(cursor + 2 + unchecked((sbyte)textBytes[cursor + 1]));
+            cursor += 2;
+        }
+        else
+        {
+            error = "zonedown_dispatch_layout_changed";
+            return false;
+        }
+
+        if (cursor + 23 > textBytes.Length ||
+            !textBytes.Slice(cursor, 3).SequenceEqual<byte>([0x4C, 0x8D, 0x1D]) ||
+            !textBytes.Slice(cursor + 7, 6).SequenceEqual<byte>([0x48, 0x98, 0x45, 0x8B, 0x8C, 0x83]) ||
+            !textBytes.Slice(cursor + 17, 6).SequenceEqual<byte>([0x4D, 0x03, 0xCB, 0x41, 0xFF, 0xE1]))
+        {
+            error = "zonedown_dispatch_layout_changed";
+            return false;
+        }
+
+        var imageBaseRel = BinaryPrimitives.ReadInt32LittleEndian(textBytes[(cursor + 3)..]);
+        if (minimum <= 0 || last < 0 || last > ushort.MaxValue - minimum ||
+            (long)textRva + cursor + 7 + imageBaseRel != 0)
+        {
+            error = "zonedown_range_or_base_invalid";
+            return false;
+        }
+
+        if ((uint)defaultCase >= (uint)textBytes.Length || textBytes[defaultCase] != 0xC3)
+        {
+            error = "zonedown_default_case_invalid";
+            return false;
+        }
+
+        var tableOffset = unchecked(BinaryPrimitives.ReadInt32LittleEndian(textBytes[(cursor + 13)..]) - textRva);
+        var tableBytes = (long)(last + 1) * 4;
+        if (tableOffset < 0 || tableBytes <= 0 || tableOffset + tableBytes > textBytes.Length)
+        {
+            error = "zonedown_table_oob";
+            return false;
+        }
+
+        var seenSlots = new HashSet<int>(last + 1);
+        var targets = textBytes.Slice(tableOffset, (int)tableBytes);
+        for (var i = 0; i <= last; i++)
+        {
+            var target = unchecked(BinaryPrimitives.ReadInt32LittleEndian(targets[(i * 4)..]) - textRva);
+            if (target == defaultCase)
+                continue;
+
+            if (target < 0 || target > textBytes.Length - 11)
+            {
+                error = "zonedown_branch_oob";
+                return false;
+            }
+
+            var branch = textBytes.Slice(target, 11);
+            if (!branch[..9].SequenceEqual<byte>([0x48, 0x8B, 0x01, 0x4D, 0x8D, 0x4A, 0x10, 0x48, 0xFF]))
+            {
+                error = "zonedown_branch_layout_changed";
+                return false;
+            }
+
+            int slot;
+            if (branch[9] == 0x60)
+            {
+                slot = unchecked((sbyte)branch[10]);
+            }
+            else if (branch[9] == 0xA0)
+            {
+                if (target > textBytes.Length - 14)
+                {
+                    error = "zonedown_branch_disp32_oob";
+                    return false;
+                }
+
+                slot = BinaryPrimitives.ReadInt32LittleEndian(textBytes[(target + 10)..]);
+            }
+            else
+            {
+                error = "zonedown_branch_jump_unknown";
+                return false;
+            }
+
+            if (slot < 0x10 || (slot - 0x10) % 8 != 0)
+            {
+                error = "zonedown_slot_unaligned";
+                return false;
+            }
+
+            if (!seenSlots.Add(slot))
+            {
+                error = "zonedown_slot_duplicate";
+                return false;
+            }
+
+            opcodeToSlot[checked((ushort)(minimum + i))] = slot;
+        }
+
+        if (opcodeToSlot.Count < 700)
+        {
+            error = $"zonedown_slot_count_low:{opcodeToSlot.Count}";
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>按 ZoneDown 虚表槽位的相对顺序区分共用处理函数的雇员名单包与事件场景包，不依赖绝对槽位偏移。</summary>
+    public static bool TryResolveRetainerRelativeDownstream(
+        IReadOnlyDictionary<ushort, int> opcodeToSlot,
+        ushort eventStart,
+        ushort eventFinish,
+        ReadOnlySpan<ushort> rosterOpcodes,
+        ReadOnlySpan<ushort> eventPlayOpcodes,
+        out ushort entry,
+        out ushort summary,
+        out ushort listScene,
+        out ushort menuScene,
+        out ushort resultScene,
+        out string error)
+    {
+        entry = 0;
+        summary = 0;
+        listScene = 0;
+        menuScene = 0;
+        resultScene = 0;
+        error = string.Empty;
+
+        if (!opcodeToSlot.TryGetValue(eventStart, out var startSlot) ||
+            !opcodeToSlot.TryGetValue(eventFinish, out var finishSlot) ||
+            finishSlot != startSlot + 8)
+        {
+            error = $"zonedown_event_boundary_mismatch:start=0x{eventStart:X},fin=0x{eventFinish:X}";
+            return false;
+        }
+
+        if (rosterOpcodes.Length != 2 ||
+            !opcodeToSlot.TryGetValue(rosterOpcodes[0], out var rosterSlot0) ||
+            !opcodeToSlot.TryGetValue(rosterOpcodes[1], out var rosterSlot1))
+        {
+            error = "zonedown_roster_slots_missing";
+            return false;
+        }
+
+        if (rosterSlot1 == rosterSlot0 + 8)
+        {
+            summary = rosterOpcodes[0];
+            entry = rosterOpcodes[1];
+        }
+        else if (rosterSlot0 == rosterSlot1 + 8)
+        {
+            summary = rosterOpcodes[1];
+            entry = rosterOpcodes[0];
+        }
+        else
+        {
+            error = $"zonedown_roster_slots_non_adjacent:0x{rosterSlot0:X}/0x{rosterSlot1:X}";
+            return false;
+        }
+
+        if (eventPlayOpcodes.Length != 8)
+        {
+            error = $"zonedown_event_play_count_invalid:{eventPlayOpcodes.Length}";
+            return false;
+        }
+
+        Span<(int Slot, ushort Opcode)> playSlots = stackalloc (int, ushort)[8];
+        for (var i = 0; i < 8; i++)
+        {
+            var op = eventPlayOpcodes[i];
+            if (!opcodeToSlot.TryGetValue(op, out var slot))
+            {
+                error = $"zonedown_event_play_slot_missing:0x{op:X}";
+                return false;
+            }
+
+            playSlots[i] = (slot, op);
+        }
+
+        for (var i = 1; i < playSlots.Length; i++)
+        {
+            var current = playSlots[i];
+            var j = i - 1;
+            while (j >= 0 && playSlots[j].Slot > current.Slot)
+            {
+                playSlots[j + 1] = playSlots[j];
+                j--;
+            }
+
+            playSlots[j + 1] = current;
+        }
+
+        var baseSlot = playSlots[0].Slot;
+        for (var i = 1; i < playSlots.Length; i++)
+        {
+            if (playSlots[i].Slot != baseSlot + i * 8)
+            {
+                error = $"zonedown_event_play_slots_discontinuous:base=0x{baseSlot:X},i={i},slot=0x{playSlots[i].Slot:X}";
+                return false;
+            }
+        }
+
+        listScene = playSlots[0].Opcode;
+        menuScene = playSlots[1].Opcode;
+        resultScene = playSlots[3].Opcode;
+        return true;
     }
 
     /// <summary>

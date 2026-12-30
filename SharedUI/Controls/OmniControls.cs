@@ -125,10 +125,13 @@ public static partial class OmniControls
         var selectedColor = ImGui.GetColorU32(ImGuiCol.Header);
         var hoveredColor = ImGui.GetColorU32(ImGuiCol.HeaderHovered);
         var activeColor = ImGui.GetColorU32(ImGuiCol.HeaderActive);
+        var spanTableRow = !rounded &&
+                           (flags & ImGuiSelectableFlags.SpanAllColumns) != 0 &&
+                           !ImGuiP.GetCurrentTable().IsNull;
         bool clicked;
         using (ControlScope.PushColor(ImGuiCol.Text, Vector4.Zero))
         {
-            using var headers = rounded ? ControlScope.PushColor(ImGuiCol.Header, Vector4.Zero)
+            using var headers = rounded || spanTableRow ? ControlScope.PushColor(ImGuiCol.Header, Vector4.Zero)
                 .Push(ImGuiCol.HeaderHovered, Vector4.Zero)
                 .Push(ImGuiCol.HeaderActive, Vector4.Zero) : default;
             ImGuiP.GetCurrentWindow().DC.CurrLineTextBaseOffset = 0f;
@@ -136,7 +139,14 @@ public static partial class OmniControls
             clicked = ImGui.Selectable(label, selected, flags, rowSize);
         }
         var drawList = ImGui.GetWindowDrawList();
-        if (rounded && (selected || ImGui.IsItemHovered() || ImGui.IsItemActive()))
+        if (spanTableRow)
+        {
+            var hovered = IsRowSelectableHovered();
+            var active = ImGui.IsItemActive();
+            if (hovered || selected || active)
+                DrawTableRowHighlight(hovered, selected, active);
+        }
+        else if (rounded && (selected || ImGui.IsItemHovered() || ImGui.IsItemActive()))
         {
             drawList.AddRectFilled(position, position + rowSize,
                 ImGui.IsItemActive() ? activeColor : ImGui.IsItemHovered() ? hoveredColor : selectedColor,
@@ -160,6 +170,182 @@ public static partial class OmniControls
         ImGuiSelectableFlags flags = ImGuiSelectableFlags.None
     )
         => CheckedSelectable(id, label, selected, flags, false);
+
+    public static void DrawRowHighlight
+    (
+        ImDrawListPtr drawList,
+        Vector2       min,
+        Vector2       max,
+        bool          hovered,
+        bool          selected = false,
+        bool          active   = false,
+        float         insetX   = 1f,
+        float         insetY   = 2f
+    )
+    {
+        if (!hovered && !selected && !active)
+            return;
+
+        DrawRowHighlightFill(drawList, min, max, hovered, selected, active, insetX, insetY);
+        DrawRowHighlightBorder(drawList, min, max, hovered, selected, active, insetX, insetY);
+    }
+
+    public static void DrawRowHighlightFill
+    (
+        ImDrawListPtr drawList,
+        Vector2       min,
+        Vector2       max,
+        bool          hovered,
+        bool          selected = false,
+        bool          active   = false,
+        float         insetX   = 1f,
+        float         insetY   = 2f
+    )
+    {
+        if (!hovered && !selected && !active)
+            return;
+
+        var (rectMin, rectMax, radius) = ResolveRowHighlightRect(min, max, insetX, insetY);
+        if (rectMax.X <= rectMin.X || rectMax.Y <= rectMin.Y)
+            return;
+
+        var surfaceAlpha = active || hovered ? 0.55f : 0.45f;
+        var accentAlpha = active
+            ? 0.26f
+            : hovered
+                ? (selected ? 0.24f : 0.20f)
+                : 0.15f;
+        drawList.AddRectFilled(rectMin, rectMax, OmniTheme.Color(OmniTheme.Tokens.Surface with { W = surfaceAlpha }), radius);
+        drawList.AddRectFilled(rectMin, rectMax, OmniTheme.Color(OmniTheme.ControlAccent with { W = accentAlpha }), radius);
+    }
+
+    public static void DrawRowHighlightBorder
+    (
+        ImDrawListPtr drawList,
+        Vector2       min,
+        Vector2       max,
+        bool          hovered,
+        bool          selected = false,
+        bool          active   = false,
+        float         insetX   = 1f,
+        float         insetY   = 2f
+    )
+    {
+        if (!hovered && !selected && !active)
+            return;
+
+        var (rectMin, rectMax, radius) = ResolveRowHighlightRect(min, max, insetX, insetY);
+        if (rectMax.X <= rectMin.X || rectMax.Y <= rectMin.Y)
+            return;
+
+        var borderAlpha = active
+            ? 0.88f
+            : hovered
+                ? (selected ? 0.85f : 0.72f)
+                : 0.62f;
+        drawList.AddRect(
+            rectMin,
+            rectMax,
+            OmniTheme.Color(OmniTheme.ControlAccent with { W = borderAlpha }),
+            radius,
+            ImDrawFlags.RoundCornersAll,
+            1.2f);
+    }
+
+    public static unsafe bool TableRowSelectable
+    (
+        string               label,
+        bool                 selected,
+        float                rowContentHeight,
+        ImGuiSelectableFlags flags = ImGuiSelectableFlags.SpanAllColumns
+    )
+    {
+        bool clicked;
+        using (ControlScope.PushColor(ImGuiCol.Header, Vector4.Zero)
+            .Push(ImGuiCol.HeaderHovered, Vector4.Zero)
+            .Push(ImGuiCol.HeaderActive, Vector4.Zero))
+        {
+            clicked = ImGui.Selectable(label, selected, flags, new Vector2(0f, rowContentHeight));
+        }
+
+        var hovered = IsRowSelectableHovered();
+        var active = ImGui.IsItemActive();
+        if (!hovered && !selected && !active)
+            return clicked;
+
+        var spanTable = (flags & ImGuiSelectableFlags.SpanAllColumns) != 0 && !ImGuiP.GetCurrentTable().IsNull;
+        if (spanTable)
+        {
+            DrawTableRowHighlight(hovered, selected, active);
+        }
+        else
+        {
+            DrawRowHighlight(
+                ImGui.GetWindowDrawList(),
+                ImGui.GetItemRectMin(),
+                ImGui.GetItemRectMax(),
+                hovered,
+                selected,
+                active,
+                insetX: 1f,
+                insetY: 1f);
+        }
+
+        return clicked;
+    }
+
+    private static (Vector2 Min, Vector2 Max, float Radius) ResolveRowHighlightRect
+    (
+        Vector2 min,
+        Vector2 max,
+        float   insetX,
+        float   insetY
+    )
+    {
+        var width = MathF.Max(0f, max.X - min.X);
+        var height = MathF.Max(0f, max.Y - min.Y);
+        var actualInsetX = MathF.Min(OmniTheme.Scale(insetX), width * 0.25f);
+        var actualInsetY = MathF.Min(OmniTheme.Scale(insetY), height * 0.2f);
+        var rectMin = new Vector2(min.X + actualInsetX, min.Y + actualInsetY);
+        var rectMax = new Vector2(max.X - actualInsetX, max.Y - actualInsetY);
+        var radius = MathF.Min(OmniTheme.Scale(4f), MathF.Max(0f, (rectMax.Y - rectMin.Y) * 0.5f));
+        return (rectMin, rectMax, radius);
+    }
+
+    private static bool IsRowSelectableHovered() =>
+        ImGui.IsItemHovered() ||
+        (ImGui.IsWindowHovered(ImGuiHoveredFlags.None) &&
+         ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenOverlapped));
+
+    private static unsafe void DrawTableRowHighlight(bool hovered, bool selected, bool active)
+    {
+        var table = ImGuiP.GetCurrentTable();
+        if (table.IsNull)
+            return;
+
+        var clip = table.Bg2ClipRectForDrawCmd;
+        var cellPadY = ImGui.GetStyle().CellPadding.Y;
+        var rowTop = table.RowPosY1;
+        var rowBottom = MathF.Max(table.RowPosY2, ImGui.GetItemRectMax().Y + cellPadY);
+        if (rowBottom <= clip.Min.Y || rowTop >= clip.Max.Y)
+            return;
+
+        ImGuiP.TablePushBackgroundChannel();
+        try
+        {
+            DrawRowHighlight(
+                ImGui.GetWindowDrawList(),
+                new Vector2(clip.Min.X, rowTop),
+                new Vector2(clip.Max.X, rowBottom),
+                hovered,
+                selected,
+                active);
+        }
+        finally
+        {
+            ImGuiP.TablePopBackgroundChannel();
+        }
+    }
 
     public static bool CheckedSelectable
     (
