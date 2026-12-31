@@ -126,6 +126,7 @@ public sealed class DalamudPluginInternals
         RemoteSourceRepoProperty          = remoteManifestType.GetProperty("SourceRepo", INSTANCE_FLAGS);
 
         ProfileManagerIsBusyProperty       = profileManagerType.GetProperty("IsBusy", INSTANCE_FLAGS);
+        HasAnyCharacterBindingsProperty    = profileManagerType.GetProperty("HasAnyCharacterBindings", INSTANCE_FLAGS);
         ProfilesField                      = profileManagerType.GetField("profiles", INSTANCE_FLAGS);
         ProfilesLockField                  = profileManagerType.GetField("profilesLock", INSTANCE_FLAGS);
         FoldersField                       = profileManagerType.GetField("folders", INSTANCE_FLAGS);
@@ -287,6 +288,7 @@ public sealed class DalamudPluginInternals
     public FieldInfo?       FoldersField                        { get; }
     public FieldInfo?       DataLockField                       { get; }
     public PropertyInfo?    ProfileManagerIsBusyProperty        { get; }
+    public PropertyInfo?    HasAnyCharacterBindingsProperty     { get; }
     public MethodInfo       ApplyAllWantStatesMethod            { get; }
     public MethodInfo?      NotifyProfileDataChangedMethod      { get; }
     public MethodInfo?      NotifyDataChangedMethod             { get; }
