@@ -133,6 +133,7 @@ public sealed class DalamudPluginInternals
         DataLockField                      = profileManagerType.GetField("dataLock", INSTANCE_FLAGS);
         NotifyProfileDataChangedMethod     = profileManagerType.GetMethod("NotifyProfileDataChanged", INSTANCE_FLAGS, null, Type.EmptyTypes, null);
         NotifyDataChangedMethod            = profileManagerType.GetMethod("NotifyDataChanged", INSTANCE_FLAGS, null, Type.EmptyTypes, null);
+        ProfilesChangedEvent               = profileManagerType.GetEvent("OnProfilesChanged", INSTANCE_FLAGS);
         AddNewProfileMethod                = profileManagerType.GetMethod("AddNewProfile", INSTANCE_FLAGS, null, Type.EmptyTypes, null)
             ?? FindMethodWithOptionalSuffix(profileManagerType, "AddNewProfile", []);
         DeleteProfileAsyncMethod           = profileManagerType.GetMethod("DeleteProfileAsync", INSTANCE_FLAGS, null, [profileType], null);
@@ -292,6 +293,7 @@ public sealed class DalamudPluginInternals
     public MethodInfo       ApplyAllWantStatesMethod            { get; }
     public MethodInfo?      NotifyProfileDataChangedMethod      { get; }
     public MethodInfo?      NotifyDataChangedMethod             { get; }
+    public EventInfo?       ProfilesChangedEvent                { get; }
     public MethodInfo?      AddNewProfileMethod                 { get; }
     public MethodInfo?      DeleteProfileAsyncMethod            { get; }
     public MethodInfo?      DeleteProfileMethod                 { get; }
