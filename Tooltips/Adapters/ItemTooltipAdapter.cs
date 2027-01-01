@@ -369,7 +369,21 @@ internal sealed unsafe class ItemTooltipAdapter
         node->Width       = maxWidth;
         node->TextFlags  |= TextFlags.MultiLine | TextFlags.WordWrap;
         node->LineSpacing = Math.Max(node->FontSize, MIN_LINE_SPACING);
-        node->ApplyTextFlow();
+        var currentText = node->NodeText.AsSpan();
+        if (currentText.IsEmpty)
+        {
+            return;
+        }
+
+        // ApplyTextFlow 会先清空 NodeText 再读取 OriginalTextPointer；必须使用独立 null 结尾缓冲，避免自别名清空正文。
+        var flowBuffer = new byte[currentText.Length + 1];
+        currentText.CopyTo(flowBuffer);
+        fixed (byte* flowPointer = flowBuffer)
+        {
+            node->OriginalTextPointer = flowPointer;
+            node->ApplyTextFlow();
+            node->OriginalTextPointer = node->NodeText.StringPtr;
+        }
     }
 
     private static AtkTextNode* ResolveTextNode

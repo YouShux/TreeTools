@@ -1,4 +1,5 @@
 using Dalamud.Interface;
+using OmniToolbox.Config;
 using OmniToolbox.UI.Controls;
 using OmniToolbox.UI.Theme;
 using OmniToolbox.UI.Widgets;
@@ -15,6 +16,14 @@ public sealed class OmniRecordWindow
     Action                    saveConfig
 )
 {
+    private static readonly Vector4 RecordBackground = new(0.045f, 0.047f, 0.052f, 1f);
+    private static readonly Vector4 RecordPopupBackground = new(0.085f, 0.088f, 0.096f, 1f);
+    private static readonly Vector4 RecordSurface = new(0.145f, 0.150f, 0.165f, 1f);
+    private static readonly Vector4 RecordAccentSurface = new(0.180f, 0.190f, 0.210f, 1f);
+    private static readonly Vector4 RecordActiveBackground = new(0.280f, 0.295f, 0.325f, 1f);
+    private static readonly Vector4 RecordBorder = new(119f / 255f, 136f / 255f, 153f / 255f, 0.42f);
+    private static readonly Vector4 RecordTableHeaderBackground = new(1f, 1f, 1f, 0.035f);
+
     private bool restoreLayout = true;
     private bool focusRequested;
     private bool geometryDirty;
@@ -70,6 +79,18 @@ public sealed class OmniRecordWindow
     {
         using var placement = new OmniWindowPlacement.WindowScope(settings.Collapsed ? collapsedID : windowID);
         using var font = Fonts.GetUIFont().Push();
+        // 记录类浮窗固定使用独立深黑配色，隔离全局浅色/彩色/玻璃主题。
+        using var themeScope = new OmniTheme.ThemeScope(UITheme.LineGraphite);
+        var recordTokens = OmniTheme.BaseTokens with
+        {
+            Primary = RecordPopupBackground,
+            Secondary = RecordActiveBackground,
+            Accent = RecordAccentSurface,
+            Background = RecordBackground,
+            Surface = RecordSurface,
+            Border = RecordBorder
+        };
+        using var colorScope = new OmniTheme.ColorScope(recordTokens);
         using var theme = new OmniStyleScope();
         using var layoutScale = new OmniTheme.ScaleScope(OmniTheme.ConfiguredScaleValue);
         IsFocused = false;
@@ -130,10 +151,9 @@ public sealed class OmniRecordWindow
             .Push(ImGuiStyleVar.ItemSpacing, new Vector2(5f, 4f) * scale)
             .Push(ImGuiStyleVar.WindowRounding, 8f * scale)
             .Push(ImGuiStyleVar.WindowBorderSize, OmniTheme.BorderThickness() * fontScale);
-        var tokens = OmniTheme.Tokens;
-        using var colors = ImRaii.PushColor(ImGuiCol.WindowBg, tokens.Background with { W = settings.Opacity })
-            .Push(ImGuiCol.Border, tokens.Border)
-            .Push(ImGuiCol.TableHeaderBg, OmniTheme.HeaderBackground with { W = MathF.Min(settings.Opacity, 0.85f) });
+        using var colors = ImRaii.PushColor(ImGuiCol.WindowBg, RecordBackground with { W = settings.Opacity })
+            .Push(ImGuiCol.ChildBg, Vector4.Zero)
+            .Push(ImGuiCol.TableHeaderBg, RecordTableHeaderBackground);
         try
         {
             if (ImGui.Begin($"{title}{windowID}", flags))
