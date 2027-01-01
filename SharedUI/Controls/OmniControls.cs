@@ -2022,12 +2022,12 @@ public static partial class OmniControls
         }
     }
 
-    public static void AvailabilityHelpIcon() => AvailabilityHelpIcon(string.Empty);
+    public static void AvailabilityHelpIcon() => AvailabilityHelpIcon(string.Empty, null);
 
-    public static void AvailabilityHelpIcon(string referenceText)
+    public static void AvailabilityHelpIcon(string referenceText, string? extraNote = null)
     {
         DrawHelpIcon(ImGui.GetItemRectMin().Y, ImGui.GetItemRectSize().Y, referenceText: referenceText);
-        DrawAvailabilityHelpTooltip();
+        DrawAvailabilityHelpTooltip(extraNote: extraNote);
     }
 
     public static void TableHeaderWithStatus
@@ -2960,7 +2960,7 @@ public static partial class OmniControls
             icon);
     }
 
-    private static void DrawAvailabilityHelpTooltip(string? introduction = null)
+    private static void DrawAvailabilityHelpTooltip(string? introduction = null, string? extraNote = null)
     {
         if (!ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
@@ -2993,6 +2993,17 @@ public static partial class OmniControls
             OmniLoc.Get("ItemSearch.Availability.Help.Unobtainable"),
             OmniLoc.Get(ItemAvailability.Unobtainable),
             OmniTheme.AvailabilityColor(ItemAvailability.Unobtainable));
+
+        if (!string.IsNullOrWhiteSpace(extraNote))
+        {
+            ImGui.Spacing();
+            ImGui.Separator();
+            ImGui.Spacing();
+            foreach (var line in extraNote.Split('\n'))
+            {
+                TextWrapped(line);
+            }
+        }
     }
 
     public static void HelpTooltipLine
